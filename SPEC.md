@@ -12,11 +12,30 @@ See [INTENT.md](./INTENT.md) for scope and [PLAN.md](./PLAN.md) for implementati
 
 A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server sets the owner from the authenticated account at creation and does not allow reassignment. The directory displays usernames and roles only. Do not expose Django's general-purpose admin site as the directory.
 
+### Route and permission contract
+
+| Route | Method | Access | Success behavior |
+| --- | --- | --- | --- |
+| `/login/` | GET | Anyone | Show the sign-in form to anonymous visitors; redirect signed-in users to `/tasks/`. |
+| `/login/` | POST | Anyone | On valid sign-in, redirect to `/tasks/`. If already signed in, redirect there without changing the account or resetting session expiry. |
+| `/logout/` | POST | Signed-in user | Invalidate the current session and redirect to `/login/`. |
+| `/tasks/` | GET | Signed-in user | Show the user's task list. |
+| `/tasks/new/` | GET / POST | Signed-in user | GET shows the creation form; a valid POST creates a task and redirects to `/tasks/`. |
+| `/tasks/<id>/` | GET | Task owner | Show the task detail page. |
+| `/tasks/<id>/edit/` | GET / POST | Task owner | GET shows the rename form; a valid POST saves the title and redirects to the task detail page. |
+| `/tasks/<id>/status/` | POST | Task owner | Set the requested status (`Open` or `Done`) and redirect to the task detail page. |
+| `/tasks/<id>/delete/` | GET / POST | Task owner | GET shows confirmation without changing data. Cancel returns to the detail page. The confirmation POST deletes the task and redirects to `/tasks/`. |
+| `/accounts/` | GET | Signed-in user with the directory permission | Show the read-only account directory. |
+
+- Use a dedicated Django permission for the account directory. Grant it to the app's administrator role without requiring Django staff or superuser privileges. It does not bypass task ownership.
+- Reject unsupported methods with `405` for authorized requests to a matched route, subject to CSRF checks where applicable. In particular, GET must not sign a user out, change task status, or confirm deletion.
+- If a session expires while a form is open, a submission that passes CSRF checks redirects to sign-in without changing task data. Signing in again opens the task list; the original submission is not replayed. A submission that fails CSRF checks instead returns `403`.
+
 ### Functional requirements and acceptance checks
 
 | ID | Requirement | Acceptance check |
 | --- | --- | --- |
-| FUNC-01 | Successful sign-in from the sign-in page shall open the user's task list. Signing out from the app shall return the user to the sign-in page. | Sign in with `user1`, verify the task list opens, then sign out and verify the sign-in page opens. |
+| FUNC-01 | Successful sign-in from the sign-in page shall open the user's task list. Signing out from the app shall return the user to the sign-in page. | Sign in with `user1` and verify the task list opens. While still signed in, revisit sign-in and verify the redirect and unchanged session deadline. Sign out and verify the sign-in page opens. |
 | FUNC-02 | The task list shall show the title and status of each task. If there are no tasks, it shall show an empty-state message. The create action shall be available in either case. | Open the list with one `Open` and one `Done` task and verify both titles and statuses. Repeat with no tasks and verify the empty message and create action. |
 | FUNC-03 | A user shall be able to open an individual task from the list and see its title and status. | Select a task and verify its detail page matches the selected task. |
 | FUNC-04 | Creating a task shall require only a title and shall set its initial status to `Open`. | Submit a valid title and verify exactly one new `Open` task appears in the list. |
@@ -33,15 +52,17 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 - Use POST for sign-in submission, sign-out, and task mutations. GET requests do not perform those actions. Requests missing a valid CSRF token receive `403` where CSRF applies; authorization responses below assume applicable CSRF checks pass.
 - Start with `docker compose up --build` and open `https://localhost:8443`. Use multi-architecture images and publish only the HTTPS proxy on loopback; do not expose Django directly to the host. Document the one-time local CA trust step for Windows, macOS, and Linux.
 - Seed `user1` and `user2` as standard users and `admin` as an administrator. Give each standard user a sample task. List the exact demo credentials in the README. Keep application secrets and local CA private keys out of source control.
+- Store SQLite in a persistent Compose volume. Seed sample tasks only on first initialization of the demo database. Normal startup must not restore a deleted sample task or overwrite a renamed or completed sample task.
 
 ### Operational requirements and acceptance checks
 
 | ID | Requirement | Acceptance check |
 | --- | --- | --- |
-| OPS-01 | `docker compose up --build` shall initialize the app from a clean setup without a separately installed database. After the documented local CA trust step, the app shall be reachable at `https://localhost:8443`. | Follow the README on a clean setup with the documented prerequisites. Verify the sign-in page loads at the exact URL without bypassing a browser certificate warning. |
+| OPS-01 | `docker compose up --build` shall initialize the app from a clean setup without a separately installed database. After the documented local CA trust step, the app shall be reachable at `https://localhost:8443`. Only the HTTPS proxy shall publish a host port, bound to loopback. | Follow the README on a clean setup and verify the exact URL loads without bypassing a certificate warning. Inspect the running Compose port bindings to verify that only the proxy is published and Django has no host port. |
 | OPS-02 | The documented setup shall work on Windows, macOS (including Apple Silicon), and Linux without platform-specific changes to application files. | On each target platform, follow the same startup workflow and the applicable CA trust steps, then sign in and open a task. Record the actual result per platform. |
 | OPS-03 | A clean setup shall seed all three demo accounts and a sample task for each standard user. Normal startup against the same database shall not duplicate seeded records. | Sign in as all three documented accounts, verify the roles and sample tasks, and restart against the same database. Verify no seeded users or tasks are duplicated. |
-| OPS-04 | The README shall list prerequisites, the startup command, exact URL and port, CA trust steps, exact demo credentials, and the test command. | Have a teammate use only the README to start the app, sign in, and run the acceptance suite. |
+| OPS-04 | The README shall list prerequisites, the startup command, exact URL and port, CA trust steps, exact demo credentials, the test command, and how to reset demo data. | Have a teammate use only the README to start the app, sign in, and run the acceptance suite. On a disposable setup, follow the documented reset and verify it restores the initial demo state. The instructions must warn that resetting removes local app data. |
+| OPS-05 | Task data shall survive a normal Compose restart or stop and start that retains the data volume. Startup shall not restore deleted sample tasks or undo changes to them. | Delete one sample task, rename and complete the other, and create a new task. Stop and start the app without removing volumes. Verify the deleted task stays deleted, the edited task keeps its title and status, and the new task still exists. |
 
 ## Quality Attribute Scenarios
 
@@ -98,7 +119,7 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 | SEC-03 | 1 | The session cookie shall be marked `Secure`, `HttpOnly`, and `SameSite=Lax`. | Inspect the session cookie's `Set-Cookie` attributes on the running HTTPS app. |
 | SEC-04 | 2 | Sign-out shall invalidate the current session server-side before returning a successful response. | Confirm the session record is removed and its old identifier no longer authorizes a protected request. |
 | SEC-05 | 2 | An authenticated session shall expire 30 minutes after sign-in, based on the server clock. Activity shall not extend the deadline. | Use a controlled clock to check just before and exactly at expiry, including activity between sign-in and expiry. Do not rely on the browser dropping the cookie as evidence of server enforcement. |
-| SEC-06 | 2 | Protected routes shall return a `302` redirect to sign-in for a missing, unknown, expired, or invalidated session without disclosing private data or changing task or account records. | Check each session state against protected reads and writes. Supply valid CSRF tokens when applicable and verify the redirect and unchanged records. |
+| SEC-06 | 2 | Protected routes shall return a `302` redirect to sign-in for a missing, unknown, expired, or invalidated session without disclosing private data or changing task or account records. | Check each session state against protected reads and writes. Supply valid CSRF tokens when applicable. For an expired session, submit a previously opened form, sign in again, and verify the app opens the task list and the write was never applied. |
 | SEC-07 | 3 | Every task operation shall be scoped to the session's account. Requests for non-owned tasks shall return `404` without disclosing or modifying the task, including requests from administrators. | Verify owner success, filtered lists, and denied reads and writes for both another standard user and an administrator. Verify creation uses the session account as owner and edit cannot reassign it. |
 | SEC-08 | 4 | The directory shall return `200` to administrators and `403` to signed-in standard users. It shall show only usernames and roles and expose no account mutations. | Request the directory directly as both roles. Verify the response contents and that no directory endpoint accepts an account mutation. |
 
