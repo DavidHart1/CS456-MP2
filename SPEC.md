@@ -2,7 +2,74 @@
 
 See [INTENT.md](./INTENT.md) for scope and [PLAN.md](./PLAN.md) for implementation order.
 
-## Application behavior
+## Project information
+
+| Field | Value |
+| --- | --- |
+| Epic | Secure Task Manager |
+| Course | CS456 - Modern Cybersecurity |
+| Project | Mini Group Project 2 - Part 1 (Blue Team) |
+| Priority | High |
+| Status | To Do |
+| Assignee | Project Team |
+
+## Scope Baseline
+
+Design, develop, and test a secure task management web application implementing authentication, server-side session management, and role-based access control. The application must be cross-platform and prepared for adversarial security testing in Part 2.
+
+This specification combines the restored committed behavior with the team's agreed epic. All 12 STM work items are in scope. Existing `FUNC`, `OPS`, `SEC`, and `HARD` IDs remain stable; the requirement index below adds `REQ` aliases for plan traceability.
+
+Public registration, password reset, task sharing, account administration, public deployment, and performing Part 2 activities remain out of scope. Preparation for Part 2, including a runnable application and documented test credentials, is in scope.
+
+### Proposed technology stack
+
+| Component | Technology |
+| --- | --- |
+| Development OS | Windows, macOS, Linux |
+| Runtime OS | Debian-based Linux |
+| Programming language | Python 3.12 |
+| Backend | Django |
+| Frontend | HTML, CSS, JavaScript |
+| Database | SQLite |
+| Session storage | Django database-backed sessions |
+| Containerization | Docker Compose |
+| Docker image | `python:3.12-slim` |
+| Reverse proxy | Caddy |
+| Communication | HTTPS/TLS |
+| Security testing | Kali Linux |
+| Version control | Git/GitHub |
+| Local URL | `https://localhost:8443` |
+
+### Assumptions retained from the committed specification
+
+- Tasks contain only an owner, title, and `Open`/`Done` status. No sharing or owner reassignment is introduced.
+- The account directory is read-only and displays usernames and roles only; administrators still cannot access other users' tasks.
+- Demo initialization includes a sample task for each standard user. Published demo credentials are for local coursework testing, not production use.
+- HTTPS uses Caddy's local CA; reviewers trust its public certificate through the documented platform-specific steps. Application secrets and CA private keys are not published.
+
+## User Scenarios & Testing
+
+### US1: Authenticate and end a session (P1)
+
+Authentication establishes the identity used by every protected operation. Given an anonymous visitor, valid active-account credentials open that account's task list; invalid credentials leave the visitor anonymous with a generic error. Given a signed-in user, logout or the fixed 30-minute deadline prevents the old session from authorizing further protected requests. Verify independently using the sign-in, logout, and session acceptance checks.
+
+### US2: Manage only personal tasks (P1)
+
+Given a signed-in user, creating, viewing, renaming, completing, reopening, and deleting their own tasks succeeds and persists. Given another account's task ID, reads and writes return `404` without disclosure or changes, including when the requester is an administrator. Verify independently with two standard accounts and an administrator.
+
+### US3: View the administrator directory (P2)
+
+Given an administrator, opening the directory displays usernames and roles without account-editing actions. Given a standard user requesting the same page directly, access returns `403`. Verify independently with both roles.
+
+### US4: Start and review the application (P1)
+
+Given a clean supported development platform, following the README starts the HTTPS application and seeds three usable demo accounts. Given edited demo data, restarting while retaining volumes preserves it. Verify the setup and restart checks on the supported platforms; record unavailable platform checks as gaps, not passes.
+
+Edge cases include blank or oversized titles, malformed task IDs, unsupported statuses and HTTP methods, missing or invalid CSRF tokens, stale forms after expiry, repeated initialization, and attempted cross-account access. The acceptance tables below define their expected results.
+
+## Requirements
+
+### Application behavior
 
 | Actor | Allowed actions |
 | --- | --- |
@@ -49,6 +116,7 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 ### Architecture and local setup
 
 - Use server-rendered Django and SQLite for application data and database-backed sessions. Use Django's password hashing and CSRF protection.
+- Use Python 3.12 and the Debian-based `python:3.12-slim` image for the Django service, with HTML, CSS, and JavaScript for the frontend and Caddy as the HTTPS reverse proxy. Development hosts are Windows, macOS, and Linux; containers run Linux.
 - Use POST for sign-in submission, sign-out, and task mutations. GET requests do not perform those actions. Requests missing a valid CSRF token receive `403` where CSRF applies; authorization responses below assume applicable CSRF checks pass.
 - Start with `docker compose up --build` and open `https://localhost:8443`. Use multi-architecture images and publish only the HTTPS proxy on loopback; do not expose Django directly to the host. Document the one-time local CA trust step for Windows, macOS, and Linux.
 - Seed `user1` and `user2` as standard users and `admin` as an administrator. Give each standard user a sample task. List the exact demo credentials in the README. Keep application secrets and local CA private keys out of source control.
@@ -123,10 +191,75 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 | SEC-07 | 3 | Every task operation shall be scoped to the session's account. Requests for non-owned tasks shall return `404` without disclosing or modifying the task, including requests from administrators. | Verify owner success, filtered lists, and denied reads and writes for both another standard user and an administrator. Verify creation uses the session account as owner and edit cannot reassign it. |
 | SEC-08 | 4 | The directory shall return `200` to administrators and `403` to signed-in standard users. It shall show only usernames and roles and expose no account mutations. | Request the directory directly as both roles. Verify the response contents and that no directory endpoint accepts an account mutation. |
 
-### Supplemental hardening requirement
+### Supplemental hardening requirements
 
-This requirement is in addition to the eight QAS-derived requirements above.
+These requirements are in addition to the eight QAS-derived requirements above. Password hashing and CSRF protection are explicit epic acceptance criteria, not replacements for any `SEC-01` through `SEC-08` requirement.
 
 | ID | Requirement | Acceptance check |
 | --- | --- | --- |
 | HARD-01 | The server shall treat all client-provided input as untrusted. Validate every application input used from forms, URL paths, and query parameters against its field rules before acting on it. Reject invalid values without changing task or account data. Apply only field-specific normalization (such as title trimming in `FUNC-06`); do not rewrite passwords. Render user text with context-appropriate escaping and pass user values to database queries through Django's ORM or bound parameters. | Submit an invalid task ID and an unsupported status; verify rejection and unchanged records. Use the `FUNC-06` cases for title validation. Save `<b>Review</b>` as a title and verify it displays literally, not as bold text. Inspect templates and queries for escaping and parameter binding. |
+| HARD-02 | All account passwords, including seeded demo passwords, shall be stored using Django's supported salted password hashing, never as plaintext or reversible encryption. | Verify stored values differ from supplied passwords and are recognized by Django's password hasher. Verify correct passwords authenticate and incorrect passwords do not. Verify identical passwords on separate accounts produce independently salted hashes. |
+| HARD-03 | Sign-in, sign-out, and all task mutations shall enforce Django CSRF protection. GET requests shall not change application data or authentication state. | With CSRF enforcement enabled, submit each POST action with missing, invalid, and valid tokens. Missing or invalid tokens return `403` without side effects; valid tokens permit only otherwise authorized actions. Verify GET does not sign out or mutate tasks. |
+
+### Submission requirements
+
+| ID | Requirement | Acceptance check |
+| --- | --- | --- |
+| DEL-01 | The team shall submit a public GitHub repository containing runnable source, Dockerfile and Compose configuration, README setup instructions and pre-seeded test credentials, and functional and security tests; also provide the PDF specifications document and a Canvas discussion post linking the repository. | A teammate verifies repository visibility and contents, follows the README from a clean setup, checks that the PDF matches the final specification, and verifies the Canvas post contains the correct GitHub link. Confirm application secrets and CA private keys are excluded. |
+
+### Key entities
+
+- **Account:** Authenticated identity with username, hashed password, active state, and standard-user or administrator role.
+- **Task:** ID, owning account, title, and `Open` or `Done` status.
+- **Session:** Opaque identifier backed by server-side storage, associated account, and fixed authentication expiry deadline.
+
+### Requirement index
+
+`REQ` IDs are aliases, not additional behavior. Use either stable ID in test evidence and this mapping when planning.
+
+| REQ ID | Existing requirement ID |
+| --- | --- |
+| REQ-001 | FUNC-01 |
+| REQ-002 | FUNC-02 |
+| REQ-003 | FUNC-03 |
+| REQ-004 | FUNC-04 |
+| REQ-005 | FUNC-05 |
+| REQ-006 | FUNC-06 |
+| REQ-007 | FUNC-07 |
+| REQ-008 | FUNC-08 |
+| REQ-009 | FUNC-09 |
+| REQ-010 | FUNC-10 |
+| REQ-011 | OPS-01 |
+| REQ-012 | OPS-02 |
+| REQ-013 | OPS-03 |
+| REQ-014 | OPS-04 |
+| REQ-015 | OPS-05 |
+| REQ-016 | SEC-01 |
+| REQ-017 | SEC-02 |
+| REQ-018 | SEC-03 |
+| REQ-019 | SEC-04 |
+| REQ-020 | SEC-05 |
+| REQ-021 | SEC-06 |
+| REQ-022 | SEC-07 |
+| REQ-023 | SEC-08 |
+| REQ-024 | HARD-01 |
+| REQ-025 | HARD-02 |
+| REQ-026 | HARD-03 |
+| REQ-027 | DEL-01 |
+
+## Success Criteria
+
+| Outcome | Required evidence |
+| --- | --- |
+| Four QAS scenarios and all eight security requirements are documented and satisfied. | QAS 1-4 and SEC-01 through SEC-08 each map to passing acceptance evidence. |
+| Passwords are securely hashed; login regenerates the session identifier; cookies use Secure, HttpOnly, and SameSite=Lax. | Passing HARD-02, SEC-02, and SEC-03 checks, including the live HTTPS cookie inspection. |
+| Sessions expire exactly 30 minutes after authentication without activity extending them; logout invalidates the server-side session. | Passing boundary-clock and old-identifier replay checks for SEC-04 through SEC-06. |
+| Users access only their own tasks; administrator permissions are enforced; input validation and CSRF protection work. | Passing functional workflow, cross-account, directory, input-boundary, and CSRF checks. |
+| Records persist across container restarts and exactly three demo accounts are seeded automatically on clean initialization. | Passing OPS-03 and OPS-05 checks with unchanged records on repeated startup. |
+| Windows, macOS, and Linux support is demonstrated; the documented startup command and HTTPS setup work. | Recorded clean-setup results for all three platforms, OPS-01 and OPS-02, and a teammate's README-only walkthrough. |
+| All functional and security acceptance tests pass. | Test results indexed to every requirement, with no failed checks or unverified required platform checks counted as passed. |
+| Every submission deliverable is ready. | Passing DEL-01 review, including the PDF and Canvas repository link. |
+
+## Definition of Done
+
+All requirements are implemented, tested, peer-reviewed, documented, and merged into the main branch. The application is ready for Part 1 submission and adversarial security testing in Part 2. This document defines planned acceptance criteria; its To Do status does not claim implementation or test completion.
