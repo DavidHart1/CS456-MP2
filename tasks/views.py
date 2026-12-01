@@ -1,3 +1,127 @@
-from django.shortcuts import render
+from django.shortcuts import render, get_object_or_404, redirect
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import (
+        require_safe,
+        require_http_methods,
+        require_POST
+)
 
-# Create your views here.
+from .models import Task
+from .forms import TaskForm
+
+
+@login_required
+@require_safe
+def task_list(request):
+    tasks = Task.objects.filter(
+        owner=request.user
+    ).order_by("id")
+
+    return render(
+        request,
+        "tasks/task_list.html",
+        {"tasks": tasks}
+    )
+
+
+@login_required
+@require_safe
+def task_detail(request, task_id):
+    task = get_object_or_404(
+        Task,
+        id=task_id,
+        owner=request.user
+    )
+
+    return render(
+        request,
+        "tasks/task_detail.html",
+        {"task": task}
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def task_create(request):
+    if request.method == "POST":
+        form = TaskForm(request.POST)
+
+        if form.is_valid():
+            task = form.save(commit=False)
+            task.owner = request.user
+            task.save()
+
+            return redirect("tasks:task_list")
+    else:
+        form = TaskForm()
+
+    return render(
+        request,
+        "tasks/task_form.html",
+        {"form": form}
+    )
+@login_required
+@require_http_methods(["GET", "POST"])
+def task_rename(request, task_id):
+    task = get_object_or_404(
+        Task,
+        id=task_id,
+        owner=request.user
+    )
+
+    if request.method == "POST":
+        form = TaskForm(request.POST, instance=task)
+
+        if form.is_valid():
+            form.save()
+            return redirect("tasks:task_detail", task_id=task.id)
+    else:
+        form = TaskForm(instance=task)
+
+    return render(
+        request,
+        "tasks/task_form.html",
+        {"form": form}
+    )
+@login_required
+@require_POST
+def task_complete(request, task_id):
+    task = get_object_or_404(
+        Task,
+        id=task_id,
+        owner=request.user
+    )
+
+    task.status = Task.Status.DONE
+    task.save(update_fields=["status"])
+
+    return redirect("tasks:task_detail", task_id=task.id)
+
+
+@login_required
+@require_POST
+def task_reopen(request, task_id):
+    task = get_object_or_404(
+        Task,
+        id=task_id,
+        owner=request.user
+    )
+
+    task.status = Task.Status.OPEN
+    task.save(update_fields=["status"])
+
+    return redirect("tasks:task_detail", task_id=task.id)
+
+
+@login_required
+@require_POST
+def task_delete(request, task_id):
+    task = get_object_or_404(
+        Task,
+        id=task_id,
+        owner=request.user
+    )
+
+    task.delete()
+
+    return redirect("tasks:task_list")
