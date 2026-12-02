@@ -3,15 +3,17 @@ from io import StringIO
 from django.contrib.auth import SESSION_KEY, get_user_model
 from django.contrib.auth.hashers import identify_hasher
 from django.core.management import call_command
-from django.test import Client, TestCase
+from django.core.management.base import CommandError
+from django.test import Client, TestCase, override_settings
 
 from .models import Task
 
 
 User = get_user_model()
-DEMO_PASSWORD = "LocalDemo-only-456!"
+TEST_DEMO_PASSWORD = "test-only-demo-password"
 
 
+@override_settings(DEMO_PASSWORD=TEST_DEMO_PASSWORD)
 class DemoSeedTests(TestCase):
     def test_first_initialization_creates_exact_accounts_roles_and_samples(self):
         call_command("seed_demo", stdout=StringIO())
@@ -44,22 +46,22 @@ class DemoSeedTests(TestCase):
                 self.assertEqual(task.title, task.title.strip())
                 self.assertLessEqual(len(task.title), 1024)
 
-    def test_documented_passwords_use_independent_supported_salted_hashes(self):
+    def test_configured_password_uses_independent_supported_salted_hashes(self):
         call_command("seed_demo", stdout=StringIO())
 
         hashes = []
         for username in ("user1", "user2", "admin"):
             with self.subTest(username=username):
                 user = User.objects.get(username=username)
-                self.assertNotEqual(user.password, DEMO_PASSWORD)
+                self.assertNotEqual(user.password, TEST_DEMO_PASSWORD)
                 self.assertTrue(identify_hasher(user.password).algorithm)
-                self.assertTrue(user.check_password(DEMO_PASSWORD))
+                self.assertTrue(user.check_password(TEST_DEMO_PASSWORD))
                 self.assertFalse(user.check_password("incorrect-demo-password"))
                 hashes.append(user.password)
 
         self.assertEqual(len(set(hashes)), 3)
 
-    def test_all_seeded_accounts_can_sign_in_with_documented_credentials(self):
+    def test_all_seeded_accounts_can_sign_in_with_configured_credentials(self):
         call_command("seed_demo", stdout=StringIO())
 
         for username in ("user1", "user2", "admin"):
@@ -67,7 +69,7 @@ class DemoSeedTests(TestCase):
                 client = Client()
                 response = client.post(
                     "/login/",
-                    {"username": username, "password": DEMO_PASSWORD},
+                    {"username": username, "password": TEST_DEMO_PASSWORD},
                     secure=True,
                 )
 
@@ -143,3 +145,55 @@ class DemoSeedTests(TestCase):
 
         self.assertFalse(Task.objects.exists())
         self.assertEqual(User.objects.count(), 3)
+
+    def test_username_collision_rolls_back_initialization_and_allows_retry(self):
+        existing_user = User.objects.create_user(
+            username="user2",
+            password="existing-account-password",
+        )
+        original_hash = existing_user.password
+
+        with self.assertRaisesMessage(CommandError, "Demo initialization failed"):
+            call_command("seed_demo", stdout=StringIO())
+
+        self.assertEqual(list(User.objects.values_list("pk", flat=True)), [existing_user.pk])
+        existing_user.refresh_from_db()
+        self.assertEqual(existing_user.password, original_hash)
+        self.assertFalse(Task.objects.exists())
+
+        existing_user.delete()
+        call_command("seed_demo", stdout=StringIO())
+
+        self.assertEqual(
+            set(User.objects.values_list("username", flat=True)),
+            {"user1", "user2", "admin"},
+        )
+        self.assertEqual(Task.objects.count(), 2)
+
+    def test_first_initialization_requires_password_and_can_retry(self):
+        for password in (None, ""):
+            with self.subTest(password=password):
+                with override_settings(DEMO_PASSWORD=password):
+                    with self.assertRaisesMessage(CommandError, "DJANGO_DEMO_PASSWORD"):
+                        call_command("seed_demo", stdout=StringIO())
+
+                self.assertFalse(User.objects.exists())
+                self.assertFalse(Task.objects.exists())
+
+        call_command("seed_demo", stdout=StringIO())
+        self.assertEqual(User.objects.count(), 3)
+        self.assertEqual(Task.objects.count(), 2)
+
+    def test_reinitialization_needs_no_password_and_preserves_existing_hashes(self):
+        call_command("seed_demo", stdout=StringIO())
+        original_hashes = list(
+            User.objects.order_by("pk").values_list("password", flat=True),
+        )
+
+        with override_settings(DEMO_PASSWORD=None):
+            call_command("seed_demo", stdout=StringIO())
+
+        self.assertEqual(
+            list(User.objects.order_by("pk").values_list("password", flat=True)),
+            original_hashes,
+        )

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY, get_user_model
@@ -79,6 +80,19 @@ class SignInTests(TestCase):
                     expected_errors = visible_errors
                 else:
                     self.assertEqual(visible_errors, expected_errors)
+
+    def test_login_sets_secure_httponly_samesite_session_cookie(self):
+        response = self.client.post(
+            "/login/",
+            {"username": self.user.username, "password": self.password},
+            secure=True,
+        )
+
+        self.assertRedirects(response, "/tasks/", fetch_redirect_response=False)
+        cookie = response.cookies[settings.SESSION_COOKIE_NAME]
+        self.assertTrue(cookie["secure"])
+        self.assertTrue(cookie["httponly"])
+        self.assertEqual(cookie["samesite"], "Lax")
 
     def test_missing_or_blank_credentials_do_not_authenticate(self):
         for credentials in (
@@ -182,6 +196,20 @@ class SignInTests(TestCase):
                     response, "/tasks/", fetch_redirect_response=False,
                 )
 
+    def test_login_ignores_next_query_parameter(self):
+        for target in ("https://example.invalid/", "/accounts/"):
+            with self.subTest(target=target):
+                client = Client()
+                response = client.post(
+                    "/login/?" + urlencode({"next": target}),
+                    {"username": self.user.username, "password": self.password},
+                    secure=True,
+                )
+
+                self.assertRedirects(
+                    response, "/tasks/", fetch_redirect_response=False,
+                )
+
     def test_missing_or_invalid_csrf_token_rejects_valid_credentials(self):
         for token in (None, "invalid"):
             with self.subTest(token=token):
@@ -243,3 +271,15 @@ class SignInTests(TestCase):
 
                 self.assertEqual(response.status_code, 405)
                 self.assertNotIn(SESSION_KEY, client.session)
+
+    def test_authenticated_unsupported_methods_preserve_session_and_return_405(self):
+        self.client.force_login(self.user)
+        original_key = self.client.session.session_key
+
+        for method in ("put", "patch", "delete"):
+            with self.subTest(method=method):
+                response = getattr(self.client, method)("/login/", secure=True)
+
+                self.assertEqual(response.status_code, 405)
+                self.assertEqual(self.client.session[SESSION_KEY], str(self.user.pk))
+                self.assertEqual(self.client.session.session_key, original_key)
