@@ -85,6 +85,18 @@ python manage.py check
 python manage.py test tasks -v 2
 ```
 
+### STM-03 contract tests
+
+Run the authentication and demo-initialization contract tests with:
+
+```bash
+python manage.py test tasks.test_authentication tasks.test_demo_seed -v 2
+```
+
+These tests are intentionally red until `/login/` and `seed_demo` are
+implemented. The proposed one-time initialization design is recorded in
+[ADR 0001](./docs/adr/0001-one-time-demo-initialization.md).
+
 ## STM-02 Implementation
 
 - Django project and application scaffold
@@ -102,7 +114,7 @@ python manage.py test tasks -v 2
 
 - Django system check: Passed
 - Database migrations: Passed
-- Automated tests: 5 passed, 0 failed
+- STM-02 foundation tests: 5 passed, 0 failed
 - Linux development environment: Verified
 - Windows: Pending verification
 - Apple Silicon macOS: Pending verification
