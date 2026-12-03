@@ -140,6 +140,18 @@ python manage.py test tasks.test_authentication tasks.test_demo_seed -v 2
 The one-time initialization design is recorded in
 [ADR 0001](./docs/adr/0001-one-time-demo-initialization.md).
 
+### STM-04 session contract tests
+
+```powershell
+.\.venv\Scripts\python.exe manage.py test tasks.test_sessions -v 2
+```
+
+These contracts cover fixed 30-minute expiry, protected reads and
+writes, stale forms, POST-only logout, CSRF, and old-session replay. They use
+the production login/logout routes and isolated test-only protected views;
+they do not add task pages or prove protection on future task/account routes.
+Live HTTPS/browser verification remains separate.
+
 ## Local Demo Accounts and Sign-in
 
 | Username | Password | Role |
@@ -163,8 +175,33 @@ Session cookies are `Secure`, `HttpOnly`, and `SameSite=Lax`. Automated sign-in
 tests use HTTPS requests; they are not live HTTPS verification. The HTTPS proxy
 and task-list page are not implemented yet, so the browser workflow is incomplete:
 the successful `/tasks/` redirect currently reaches a `404`, and authenticated
-sessions require HTTPS for reliable browser use. Absolute 30-minute expiry,
-protected-route enforcement, and logout remain STM-04 work.
+sessions require HTTPS for reliable browser use.
+
+## Secure Sessions
+
+Successful sign-in sets one absolute server-clock deadline 30 minutes later.
+Normal activity, session writes, and authenticated sign-in revisits do not
+extend it. Django's database backend rejects the session at the deadline even
+if the browser retains the cookie; deleting expired rows is not required for
+enforcement.
+
+POST `/logout/` with a valid CSRF token deletes the current server-side session
+before redirecting to `/login/`. Replaying its old identifier cannot authenticate;
+other sessions remain valid. Authorized GET and other non-POST requests return
+`405` without signing out. Missing or invalid CSRF on an unsafe request returns
+`403` without signing out.
+
+Protected views use Django's
+`login_required(login_url="/login/", redirect_field_name=None)` decorator.
+Requests without a valid authenticated session redirect directly to `/login/`;
+no original action is replayed after sign-in. Apply this same gate to future
+task/account views, outside their HTTP-method decorators. Keep Django's CSRF
+middleware enabled; unsafe requests must pass CSRF before reaching the gate.
+Future authenticated UI should sign out with a POST form containing
+`{% csrf_token %}`, never a GET link.
+
+Existing sessions created before STM-04 should be signed out and signed in again
+to receive the new deadline.
 
 ## STM-02 Implementation
 
@@ -189,18 +226,33 @@ protected-route enforcement, and logout remain STM-04 work.
 - Environment-configured demo password with no hardcoded fallback
 - Explicit failure and rollback for missing passwords or conflicting usernames
 
+## STM-04 Implementation
+
+- Absolute 30-minute database session expiry (SEC-05)
+- Authenticated POST logout and immediate server-side invalidation (FUNC-01, SEC-04)
+- Reusable Django route-gate pattern with fixed sign-in redirects (SEC-06)
+- CSRF, safe-method, stale-form, and old-session replay contracts (HARD-03)
+- Preserved login rotation and secure-cookie settings (SEC-02, SEC-03)
+
+The session suite verifies the route-gate pattern using test-only protected
+views. Applying it to actual task/account routes remains STM-05/STM-07 work;
+finished-route acceptance and real HTTPS cookie inspection remain outstanding.
+
 ## Verification Results
 
 - Django system check: Passed
 - Migration-consistency check: Passed
 - Clean SQLite migrations and seed/reseed across processes: Passed on Windows
-- Automated tests: See the test command above for the current result
+- Automated tests: 42 passed on Windows with Python 3.12.10 (including 11 STM-04 tests)
+- Live HTTP test with an isolated database: login, logout method/CSRF guards,
+  server-side invalidation, and old-key replay passed; not HTTPS/browser evidence
 - Linux foundation: Previously verified; STM-03 verification pending
 - Apple Silicon macOS: Pending verification
 - Complete browser/HTTPS platform workflow: Pending implementation and verification
 
 ## Project Status
 
-STM-02 foundation and STM-03 sign-in/demo initialization are implemented.
-Secure-session expiry and logout, task management, the account directory,
-Docker Compose, and HTTPS configuration remain for subsequent tasks.
+STM-02 foundation, STM-03 sign-in/demo initialization, and STM-04 session expiry
+and logout are implemented locally. Task management, the account directory,
+their session-gate integration, Docker Compose, and HTTPS configuration remain
+for subsequent tasks.
