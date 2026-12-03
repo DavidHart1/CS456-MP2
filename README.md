@@ -152,11 +152,12 @@ Root navigation is documented in
 .\.venv\Scripts\python.exe manage.py test tasks.test_sessions -v 2
 ```
 
-These contracts cover fixed 30-minute expiry, protected reads and
-writes, stale forms, POST-only logout, CSRF, and old-session replay. They use
-the production login/logout routes and isolated test-only protected views;
-they do not add task pages or prove protection on future task/account routes.
-Live HTTPS/browser verification remains separate.
+These contracts cover fixed 30-minute expiry, protected reads and writes,
+stale forms, POST-only logout, CSRF, and old-session replay. They exercise
+production login/logout and task routes as well as isolated test-only session
+write probes. The rendered Sign out form is checked on task pages, including
+empty lists and validation errors, then submitted through CSRF enforcement.
+Account-directory integration and live HTTPS/browser verification remain separate.
 
 ## Local Demo Accounts and Sign-in
 
@@ -209,8 +210,12 @@ Requests without a valid authenticated session redirect directly to `/login/`;
 no original action is replayed after sign-in. Apply this same gate to future
 task/account views, outside their HTTP-method decorators. Keep Django's CSRF
 middleware enabled; unsafe requests must pass CSRF before reaching the gate.
-Authenticated UI must sign out with a POST form containing `{% csrf_token %}`,
-never a GET link.
+Every authenticated task page has a Sign out button in a separate
+CSRF-protected POST form, including the empty list, create/rename forms,
+validation errors, task details, and delete confirmation. Signing out discards
+unsaved form edits without applying them. The shared
+`tasks/authenticated_navigation.html` include can also serve the future account
+directory; never replace the form with a GET logout link.
 
 Existing sessions created before STM-04 should be signed out and signed in again
 to receive the new deadline.
@@ -242,22 +247,27 @@ to receive the new deadline.
 
 - Absolute 30-minute database session expiry (SEC-05)
 - Authenticated POST logout and immediate server-side invalidation (FUNC-01, SEC-04)
+- Shared Sign out navigation form on authenticated task pages (FUNC-01, HARD-03)
 - Reusable Django route-gate pattern with fixed sign-in redirects (SEC-06)
 - CSRF, safe-method, stale-form, and old-session replay contracts (HARD-03)
 - Preserved login rotation and secure-cookie settings (SEC-02, SEC-03)
 
-The session suite verifies expiry and the route-gate pattern using test-only
-protected views. Integrated task routes also have invalid-session guard checks.
-Account-directory integration and real HTTPS cookie inspection remain outstanding.
+The session suite verifies expiry with test-only session-write probes and actual
+task forms. Rendered-form submission checks CSRF failures, logout invalidation,
+replayed-cookie denial on task reads/writes, and unchanged task data after
+signing in again. Account-directory integration and real HTTPS cookie inspection
+remain outstanding.
 
 ## Verification Results
 
 - Django system check: Passed
 - Migration-consistency check: Passed
 - Clean SQLite migrations and seed/reseed across processes: Passed on Windows
-- Automated tests: Verification pending after reconciling STM-03 and STM-04
-- Live HTTP test with an isolated database: login, logout method/CSRF guards,
-  server-side invalidation, and old-key replay passed; not HTTPS/browser evidence
+- Automated tests: 68 passed on Windows with Python 3.12.10, including 14 STM-04
+  session/logout tests, root navigation, and integrated CRUD/session guards
+- Live HTTP test with an isolated database: login, rendered logout form,
+  method/CSRF guards, server-side invalidation, real-task old-key replay, and
+  re-login passed; explicit cookie transport, not HTTPS/browser evidence
 - Linux foundation: Previously verified; STM-03 verification pending
 - Apple Silicon macOS: Pending verification
 - Complete browser/HTTPS platform workflow: Pending implementation and verification

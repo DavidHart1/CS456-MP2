@@ -7,13 +7,12 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.sessions.models import Session
 from django.http import HttpResponse
 from django.test import Client, TestCase, override_settings
-from django.urls import path
+from django.urls import path, reverse
 from django.views.decorators.http import require_POST
 
 from secure_task_manager.urls import urlpatterns as production_urlpatterns
 
 from .models import Task
-
 
 User = get_user_model()
 READ_URL = "/_session-tests/read/"
@@ -96,6 +95,18 @@ class SessionTests(TestCase):
         self.assertEqual(response.status_code, 200)
         client.cookies[settings.SESSION_COOKIE_NAME] = key
         return client
+
+    def assert_logout_form(self, response):
+        self.assertEqual(response.status_code, 200)
+        token = str(response.context["csrf_token"])
+        self.assertInHTML(
+            f'<form method="post" action="{reverse("logout")}">'
+            f'<input type="hidden" name="csrfmiddlewaretoken" value="{token}">'
+            '<button type="submit">Sign out</button></form>',
+            response.content.decode(),
+        )
+        self.assertNotContains(response, f'href="{reverse("logout")}"')
+        return {"csrfmiddlewaretoken": token}
 
     def client_in_state(self, state):
         self.clock.return_value = self.started_at
@@ -341,3 +352,126 @@ class SessionTests(TestCase):
                     )
                     self.task.refresh_from_db()
                     self.assertEqual(self.task.title, "Private session contract task")
+
+    def test_task_pages_offer_logout_without_changing_session_or_tasks(self):
+        key = self.sign_in(self.client)
+        original_tasks = list(Task.objects.order_by("pk").values())
+        self.clock.return_value = self.started_at + timedelta(minutes=10)
+        routes = (
+            ("get", reverse("tasks:task_list"), {}),
+            ("get", reverse("tasks:task_detail", args=[self.task.pk]), {}),
+            ("get", reverse("tasks:task_create"), {}),
+            ("get", reverse("tasks:task_rename", args=[self.task.pk]), {}),
+            ("get", reverse("tasks:task_delete", args=[self.task.pk]), {}),
+            ("post", reverse("tasks:task_create"), {"title": ""}),
+            ("post", reverse("tasks:task_rename", args=[self.task.pk]), {"title": ""}),
+        )
+
+        for method, url, data in routes:
+            with self.subTest(method=method, url=url):
+                response = getattr(self.client, method)(
+                    url, data, **self.csrf_headers(self.client),
+                )
+
+                self.assert_logout_form(response)
+                self.assertEqual(
+                    self.client.cookies[settings.SESSION_COOKIE_NAME].value, key,
+                )
+                stored = Session.objects.get(session_key=key)
+                self.assertEqual(stored.expire_date, self.deadline)
+                self.assertEqual(stored.get_decoded()[SESSION_KEY], str(self.user.pk))
+                self.assertEqual(
+                    list(Task.objects.order_by("pk").values()), original_tasks,
+                )
+
+        Task.objects.filter(owner=self.user).delete()
+        response = self.client.get(reverse("tasks:task_list"), secure=True)
+        self.assertContains(response, "No tasks available.")
+        self.assert_logout_form(response)
+
+    def test_rendered_logout_form_enforces_csrf_then_invalidates_real_task_access(self):
+        response = self.client.get(reverse("login"), secure=True)
+        self.assertNotContains(response, "Sign out")
+        key = self.sign_in(self.client)
+        original_tasks = list(Task.objects.order_by("pk").values())
+        response = self.client.get(reverse("tasks:task_list"), secure=True)
+        form_data = self.assert_logout_form(response)
+
+        for token in (None, "invalid"):
+            with self.subTest(token=token):
+                data = {} if token is None else {"csrfmiddlewaretoken": token}
+                response = self.client.post(
+                    reverse("logout"),
+                    data,
+                    secure=True,
+                    HTTP_REFERER="https://testserver/tasks/",
+                )
+
+                self.assertEqual(response.status_code, 403)
+                self.assertTrue(Session.objects.filter(session_key=key).exists())
+                response = self.client.get(reverse("tasks:task_list"), secure=True)
+                self.assertContains(response, self.task.title)
+
+        response = self.client.post(
+            reverse("logout"),
+            form_data,
+            secure=True,
+            HTTP_REFERER="https://testserver/tasks/",
+            follow=True,
+        )
+
+        self.assertEqual(response.redirect_chain, [("/login/", 302)])
+        self.assertContains(response, "Sign in")
+        self.assertNotContains(response, "Sign out")
+        self.assertFalse(Session.objects.filter(session_key=key).exists())
+        response = self.client.get(reverse("tasks:task_list"), secure=True)
+        self.assertRedirects(response, "/login/", fetch_redirect_response=False)
+        for method, url, data in (
+            ("get", reverse("tasks:task_detail", args=[self.task.pk]), {}),
+            ("post", reverse("tasks:task_create"), {"title": "Replay creation"}),
+            ("post", reverse("tasks:task_rename", args=[self.task.pk]),
+             {"title": "Replay rename"}),
+            ("post", reverse("tasks:task_status", args=[self.task.pk]),
+             {"status": "Done"}),
+            ("post", reverse("tasks:task_delete", args=[self.task.pk]), {}),
+        ):
+            with self.subTest(method=method, url=url):
+                replay = self.replay_client(key)
+                response = getattr(replay, method)(
+                    url, data, **self.csrf_headers(replay),
+                )
+
+                self.assertRedirects(response, "/login/", fetch_redirect_response=False)
+                self.assertEqual(
+                    list(Task.objects.order_by("pk").values()), original_tasks,
+                )
+
+        self.sign_in(self.client)
+        response = self.client.get(reverse("tasks:task_list"), secure=True)
+        self.assertContains(response, self.task.title)
+        self.assertEqual(list(Task.objects.order_by("pk").values()), original_tasks)
+
+    def test_real_task_form_expires_without_writing_or_replaying_after_login(self):
+        self.sign_in(self.client)
+        url = reverse("tasks:task_rename", args=[self.task.pk])
+        self.clock.return_value = self.deadline - timedelta(microseconds=1)
+        response = self.client.get(url, secure=True)
+        form_data = self.assert_logout_form(response)
+        form_data["title"] = "Stale real task rename"
+        self.clock.return_value = self.deadline
+
+        response = self.client.post(
+            url,
+            form_data,
+            secure=True,
+            HTTP_REFERER=f"https://testserver{url}",
+        )
+
+        self.assertRedirects(response, "/login/", fetch_redirect_response=False)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.title, "Private session contract task")
+        self.sign_in(self.client)
+        response = self.client.get(reverse("tasks:task_list"), secure=True)
+        self.assertContains(response, self.task.title)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.title, "Private session contract task")
