@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from django.conf import settings
@@ -59,7 +59,7 @@ class SessionTests(TestCase):
         )
 
     def setUp(self):
-        self.started_at = datetime(2026, 12, 3, 12, tzinfo=timezone.utc)
+        self.started_at = datetime(2026, 12, 3, 12, tzinfo=UTC)
         self.deadline = self.started_at + timedelta(minutes=30)
         clock = patch("django.utils.timezone.now", return_value=self.started_at)
         self.clock = clock.start()
