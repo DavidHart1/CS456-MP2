@@ -43,6 +43,7 @@ def sign_out(request: HttpRequest) -> HttpResponse:
     logout(request)
     return redirect("login")
 
+
 @login_required(login_url="/login/", redirect_field_name=None)
 @require_safe
 def task_list(request):
@@ -93,6 +94,8 @@ def task_create(request):
         "tasks/task_form.html",
         {"form": form}
     )
+
+
 @login_required(login_url="/login/", redirect_field_name=None)
 @require_http_methods(["GET", "POST"])
 def task_rename(request, task_id):
@@ -117,6 +120,7 @@ def task_rename(request, task_id):
         {"form": form}
     )
 
+
 @login_required(login_url="/login/", redirect_field_name=None)
 @require_POST
 def task_status(request, task_id):
@@ -135,6 +139,7 @@ def task_status(request, task_id):
     task.save(update_fields=["status"])
 
     return redirect("tasks:task_detail", task_id=task.id)
+
 
 @login_required(login_url="/login/", redirect_field_name=None)
 @require_http_methods(["GET", "POST"])
