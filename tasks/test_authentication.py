@@ -7,8 +7,113 @@ from django.contrib.sessions.models import Session
 from django.test import Client, TestCase
 from django.utils import timezone
 
+from .models import Task
 
 User = get_user_model()
+
+
+class RootRouteTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(
+            username="root-route-user",
+            password="root-route-test-password",
+        )
+        cls.task = Task.objects.create(owner=cls.user, title="Root route task")
+
+    def test_anonymous_root_redirects_to_login_and_ignores_next(self):
+        for method in ("get", "head"):
+            with self.subTest(method=method):
+                response = getattr(self.client, method)(
+                    "/?next=https://example.invalid/", secure=True,
+                )
+
+                self.assertRedirects(
+                    response, "/login/", fetch_redirect_response=False,
+                )
+                self.assertFalse(Session.objects.exists())
+
+    def test_authenticated_root_preserves_identity_session_and_deadline(self):
+        self.client.force_login(self.user)
+        session = self.client.session
+        deadline = timezone.now() + timedelta(minutes=10)
+        session.set_expiry(deadline)
+        session.save()
+        key = session.session_key
+
+        for method in ("get", "head"):
+            with self.subTest(method=method):
+                response = getattr(self.client, method)(
+                    "/?next=/accounts/", secure=True,
+                )
+
+                self.assertRedirects(
+                    response, "/tasks/", fetch_redirect_response=False,
+                )
+                self.assertEqual(
+                    self.client.cookies[settings.SESSION_COOKIE_NAME].value, key,
+                )
+                stored = Session.objects.get(session_key=key)
+                self.assertEqual(stored.get_decoded()[SESSION_KEY], str(self.user.pk))
+                self.assertEqual(stored.expire_date, deadline)
+
+    def test_invalid_root_sessions_redirect_to_login(self):
+        for state in ("unknown", "expired", "invalidated"):
+            for method in ("get", "head"):
+                with self.subTest(state=state, method=method):
+                    client = Client()
+                    client.force_login(self.user)
+                    key = client.cookies[settings.SESSION_COOKIE_NAME].value
+                    if state == "unknown":
+                        unknown_key = "a" * 32
+                        self.assertFalse(
+                            Session.objects.filter(session_key=unknown_key).exists(),
+                        )
+                        client.cookies[settings.SESSION_COOKIE_NAME] = unknown_key
+                    elif state == "expired":
+                        Session.objects.filter(session_key=key).update(
+                            expire_date=timezone.now() - timedelta(seconds=1),
+                        )
+                    else:
+                        Session.objects.filter(session_key=key).delete()
+
+                    response = getattr(client, method)("/", secure=True)
+
+                    self.assertRedirects(
+                        response, "/login/", fetch_redirect_response=False,
+                    )
+
+    def test_unsupported_root_methods_preserve_session_and_task_data(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        response = client.get("/tasks/new/", secure=True)
+        self.assertEqual(response.status_code, 200)
+        token = client.cookies[settings.CSRF_COOKIE_NAME].value
+        key = client.cookies[settings.SESSION_COOKIE_NAME].value
+        stored = Session.objects.get(session_key=key)
+        original_session = stored.get_decoded()
+        original_deadline = stored.expire_date
+        original_tasks = list(Task.objects.order_by("pk").values())
+
+        for method in ("post", "put", "patch", "delete", "options"):
+            with self.subTest(method=method):
+                response = getattr(client, method)(
+                    "/",
+                    secure=True,
+                    HTTP_X_CSRFTOKEN=token,
+                    HTTP_REFERER="https://testserver/",
+                )
+
+                self.assertEqual(response.status_code, 405)
+                self.assertEqual(
+                    client.cookies[settings.SESSION_COOKIE_NAME].value, key,
+                )
+                stored.refresh_from_db()
+                self.assertEqual(stored.get_decoded(), original_session)
+                self.assertEqual(stored.expire_date, original_deadline)
+                self.assertEqual(
+                    list(Task.objects.order_by("pk").values()), original_tasks,
+                )
 
 
 class SignInTests(TestCase):
@@ -53,6 +158,33 @@ class SignInTests(TestCase):
             stored_session.get_decoded()[SESSION_KEY],
             str(self.user.pk),
         )
+
+    def test_successful_login_opens_only_the_authenticated_users_tasks(self):
+        own_task = Task.objects.create(owner=self.user, title="Signed-in user's task")
+        other_task = Task.objects.create(
+            owner=self.other_user, title="Another user's private task",
+        )
+        client = Client(enforce_csrf_checks=True)
+        response = client.get("/login/", secure=True)
+        self.assertEqual(response.status_code, 200)
+        token = client.cookies[settings.CSRF_COOKIE_NAME].value
+
+        response = client.post(
+            "/login/",
+            {
+                "username": self.user.username,
+                "password": self.password,
+                "csrfmiddlewaretoken": token,
+            },
+            secure=True,
+            HTTP_REFERER="https://testserver/login/",
+            follow=True,
+        )
+
+        self.assertRedirects(response, "/tasks/")
+        self.assertTemplateUsed(response, "tasks/task_list.html")
+        self.assertContains(response, own_task.title, html=True)
+        self.assertNotContains(response, other_task.title, html=True)
 
     def test_invalid_credentials_show_same_generic_error_without_authenticating(self):
         expected_errors = None

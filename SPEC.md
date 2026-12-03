@@ -83,6 +83,7 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 
 | Route | Method | Access | Success behavior |
 | --- | --- | --- | --- |
+| `/` | GET / HEAD | Anyone | Return `302` to `/tasks/` for an authenticated session, otherwise `/login/`. Ignore `next`; do not create or renew an authenticated session or mutate application data. |
 | `/login/` | GET | Anyone | Show the sign-in form to anonymous visitors; redirect signed-in users to `/tasks/`. |
 | `/login/` | POST | Anyone | On valid sign-in, redirect to `/tasks/`. If already signed in, redirect there without changing the account or resetting session expiry. |
 | `/logout/` | POST | Signed-in user | Invalidate the current session and redirect to `/login/`. |
@@ -97,12 +98,13 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 - Use a dedicated Django permission for the account directory. Grant it to the app's administrator role without requiring Django staff or superuser privileges. It does not bypass task ownership.
 - Reject unsupported methods with `405` for authorized requests to a matched route, subject to CSRF checks where applicable. In particular, GET must not sign a user out, change task status, or confirm deletion.
 - If a session expires while a form is open, a submission that passes CSRF checks redirects to sign-in without changing task data. Signing in again opens the task list; the original submission is not replayed. A submission that fails CSRF checks instead returns `403`.
+- The root route is navigation only, not a sign-in or mutation endpoint. Unknown, expired, and invalidated sessions follow its anonymous redirect. Other methods return `405`, subject to applicable CSRF checks. See [ADR 0002](./docs/adr/0002-root-route-navigation.md).
 
 ### Functional requirements and acceptance checks
 
 | ID | Requirement | Acceptance check |
 | --- | --- | --- |
-| FUNC-01 | Successful sign-in from the sign-in page shall open the user's task list. Signing out from the app shall return the user to the sign-in page. | Sign in with `user1` and verify the task list opens. While still signed in, revisit sign-in and verify the redirect and unchanged session deadline. Sign out and verify the sign-in page opens. |
+| FUNC-01 | Opening `/` shall redirect anonymous visitors to sign-in and authenticated users to their task list. Successful sign-in from the sign-in page shall open the user's task list. Signing out from the app shall return the user to the sign-in page. | Check root GET/HEAD redirects for anonymous, authenticated, unknown, expired, and invalidated sessions. Verify supplied `next` values are ignored, authenticated root visits preserve identity and expiry, and unsupported methods cannot mutate data. Sign in with `user1` and verify the task list opens. While still signed in, revisit sign-in and verify the redirect and unchanged session deadline. Sign out and verify the sign-in page opens. |
 | FUNC-02 | The task list shall show the title and status of each task. If there are no tasks, it shall show an empty-state message. The create action shall be available in either case. | Open the list with one `Open` and one `Done` task and verify both titles and statuses. Repeat with no tasks and verify the empty message and create action. |
 | FUNC-03 | A user shall be able to open an individual task from the list and see its title and status. | Select a task and verify its detail page matches the selected task. |
 | FUNC-04 | Creating a task shall require only a title and shall set its initial status to `Open`. | Submit a valid title and verify exactly one new `Open` task appears in the list. |

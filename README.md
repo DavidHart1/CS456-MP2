@@ -129,6 +129,10 @@ python manage.py check
 python manage.py test tasks -v 2
 ```
 
+For hands-on local testing after setup, run `python manage.py runserver` and
+open `http://127.0.0.1:8000/`. This development server uses HTTP;
+reliable browser sign-in with the configured secure session cookies requires HTTPS.
+
 ### STM-03 contract tests
 
 Run the authentication and demo-initialization contract tests with:
@@ -139,6 +143,8 @@ python manage.py test tasks.test_authentication tasks.test_demo_seed -v 2
 
 The one-time initialization design is recorded in
 [ADR 0001](./docs/adr/0001-one-time-demo-initialization.md).
+Root navigation is documented in
+[ADR 0002](./docs/adr/0002-root-route-navigation.md).
 
 ### STM-04 session contract tests
 
@@ -165,16 +171,22 @@ one `Open` sample task. The administrator receives the dedicated directory
 permission without Django staff or superuser privileges. Passwords are stored
 as independently salted Django hashes.
 
+GET or HEAD `/` redirects to `/login/` for anonymous or invalid sessions and
+`/tasks/` for authenticated sessions. The redirect ignores `next` and does not
+renew the session or change application data; other methods are rejected.
+
 GET `/login/` displays the CSRF-protected sign-in form. Valid active-account
 credentials establish a fresh database-backed session and redirect to `/tasks/`.
 Invalid credentials receive a generic error. Already-signed-in GET/POST visits
 redirect without changing the account, session identifier, or existing expiry.
 Submitted `next` values are ignored; other HTTP methods return `405`.
+The integrated STM-05 routes now open the authenticated user's task list and
+provide owner-scoped task CRUD, with direct `/login/` redirects for invalid
+sessions.
 
 Session cookies are `Secure`, `HttpOnly`, and `SameSite=Lax`. Automated sign-in
 tests use HTTPS requests; they are not live HTTPS verification. The HTTPS proxy
-and task-list page are not implemented yet, so the browser workflow is incomplete:
-the successful `/tasks/` redirect currently reaches a `404`, and authenticated
+is not implemented yet, so the browser workflow is incomplete: authenticated
 sessions require HTTPS for reliable browser use.
 
 ## Secure Sessions
@@ -197,8 +209,8 @@ Requests without a valid authenticated session redirect directly to `/login/`;
 no original action is replayed after sign-in. Apply this same gate to future
 task/account views, outside their HTTP-method decorators. Keep Django's CSRF
 middleware enabled; unsafe requests must pass CSRF before reaching the gate.
-Future authenticated UI should sign out with a POST form containing
-`{% csrf_token %}`, never a GET link.
+Authenticated UI must sign out with a POST form containing `{% csrf_token %}`,
+never a GET link.
 
 Existing sessions created before STM-04 should be signed out and signed in again
 to receive the new deadline.
@@ -234,16 +246,16 @@ to receive the new deadline.
 - CSRF, safe-method, stale-form, and old-session replay contracts (HARD-03)
 - Preserved login rotation and secure-cookie settings (SEC-02, SEC-03)
 
-The session suite verifies the route-gate pattern using test-only protected
-views. Applying it to actual task/account routes remains STM-05/STM-07 work;
-finished-route acceptance and real HTTPS cookie inspection remain outstanding.
+The session suite verifies expiry and the route-gate pattern using test-only
+protected views. Integrated task routes also have invalid-session guard checks.
+Account-directory integration and real HTTPS cookie inspection remain outstanding.
 
 ## Verification Results
 
 - Django system check: Passed
 - Migration-consistency check: Passed
 - Clean SQLite migrations and seed/reseed across processes: Passed on Windows
-- Automated tests: 42 passed on Windows with Python 3.12.10 (including 11 STM-04 tests)
+- Automated tests: Verification pending after reconciling STM-03 and STM-04
 - Live HTTP test with an isolated database: login, logout method/CSRF guards,
   server-side invalidation, and old-key replay passed; not HTTPS/browser evidence
 - Linux foundation: Previously verified; STM-03 verification pending
@@ -252,7 +264,7 @@ finished-route acceptance and real HTTPS cookie inspection remain outstanding.
 
 ## Project Status
 
-STM-02 foundation, STM-03 sign-in/demo initialization, and STM-04 session expiry
-and logout are implemented locally. Task management, the account directory,
-their session-gate integration, Docker Compose, and HTTPS configuration remain
-for subsequent tasks.
+STM-02 foundation, STM-03 sign-in/demo initialization and root navigation,
+STM-04 session expiry and logout, and STM-05 task CRUD are integrated.
+The account directory, Docker Compose, and HTTPS configuration remain for
+subsequent tasks.
