@@ -22,8 +22,8 @@ All epic items start unchecked. The detailed tasks below refine these items rath
 | --- | --- | --- | --- |
 | [ ] | STM-01: Security Requirements and QAS | None | Review the specification with teammates; document QAS 1-4, SEC-01 through SEC-08, and supplemental password, validation, and CSRF requirements. Agree the acceptance evidence and role boundaries before implementation. |
 | [ ] | STM-02: Django Project and Environment Setup | STM-01 | `django-scaffold`, `task-model`, `directory-permission`, `platform-owners`: Python 3.12 project, SQLite migrations, repeatable test command, role mapping, and assigned platform reviewers. |
-| [ ] | STM-03: User Authentication | STM-02 | `sign-in`, `demo-seed`: active-account authentication, generic credential errors, hashed passwords, and three idempotently seeded demo accounts. Coordinate session setup with STM-04. |
-| [ ] | STM-04: Secure Session Management | STM-02 | `session-backend`, `session-expiry`, `session-gate`, `sign-out`: database sessions, login rotation, required cookie flags, absolute 30-minute expiry, protected-route redirects, and server-side logout invalidation. `session-expiry` requires the STM-03 sign-in subtask. |
+| [ ] | STM-03: User Authentication | STM-02 | `sign-in`, `root-entry`, `demo-seed`: active-account authentication, root navigation, generic credential errors, hashed passwords, and three idempotently seeded demo accounts. Coordinate session setup with STM-04. |
+| [ ] | STM-04: Secure Session Management | STM-02 | `session-backend`, `session-expiry`, `session-gate`, `sign-out`, `logout-ui`: database sessions, login rotation, required cookie flags, absolute 30-minute expiry, protected-route redirects, server-side logout invalidation, and a visible CSRF-protected Sign out form. `session-expiry` requires the STM-03 sign-in subtask; `logout-ui` requires the logout endpoint and task-list UI. |
 | [ ] | STM-05: Task Management (CRUD) | STM-02 | `task-detail`, `task-list`, `task-create`, `task-rename`, `task-status`, `task-delete`, `task-persistence`: complete personal-task workflow and saved changes. Protected views require STM-04's `session-gate`; completion requires STM-06 and STM-08 guards. |
 | [ ] | STM-06: Task Ownership and Access Control | STM-02 | Implement owner-scoped queries with each STM-05 view, derive creation ownership from the session, and verify both standard users and administrators cannot access another user's tasks. Protected routes require STM-04's `session-gate`. |
 | [ ] | STM-07: Administrator Account Directory | STM-02 | `account-directory`: dedicated permission, administrator navigation, usernames and roles only, standard-user `403`, and no account mutations. Requires `session-gate` and `task-list`. |
@@ -51,9 +51,11 @@ All epic items start unchecked. The detailed tasks below refine these items rath
 | --- | --- | --- |
 | `session-backend` | `django-scaffold` | Configure database-backed sessions and the `Secure`, `HttpOnly`, and `SameSite=Lax` cookie attributes. Inspect the configured session generator for the entropy requirement and verify cookie settings in a Django test (`SEC-02`, `SEC-03`). |
 | `sign-in` | `session-backend` | Implement `/login/` using Django authentication and password hashing. Verify valid active credentials redirect to `/tasks/` with a fresh server-backed session, an existing anonymous ID is retired, and invalid credentials leave the visitor anonymous with the specified generic error. An already signed-in user is redirected without changing accounts or creating a new session. Check salted hash storage and correct/incorrect password verification (`FUNC-01`, `SEC-01`, `SEC-02`, `HARD-01`, `HARD-02`). |
+| `root-entry` | `sign-in` | Implement navigation-only GET/HEAD `/` in `tasks/views.py` and register it in `secure_task_manager/urls.py`, per [ADR 0002](./docs/adr/0002-root-route-navigation.md). Verify `302` to `/login/` for anonymous, unknown, expired, and invalidated sessions, and `/tasks/` for authenticated sessions. Ignore `next`, preserve authenticated identity/session expiry, and reject unsupported methods without mutations. Cover these cases in `tasks/test_authentication.py` (`FUNC-01`, `HARD-03`). |
 | `session-expiry` | `sign-in` | Set and enforce the fixed 30-minute deadline. Use a controlled clock to verify acceptance just before expiry and rejection at expiry, and verify normal activity and revisiting sign-in do not extend it (`SEC-05`, `FUNC-01`). |
 | `session-gate` | `sign-in` | Use Django's `login_required(login_url="/login/", redirect_field_name=None)` for protected routes so denied requests redirect directly to sign-in without a `next` parameter. Using a test-only view, verify missing and unknown sessions redirect to sign-in without running the protected action. Check expired and signed-out states on finished routes in `request-guards` (`SEC-06`). |
 | `sign-out` | `session-gate` | Implement POST `/logout/`. Verify the current session record is invalidated before the redirect to `/login/`, the old identifier no longer authenticates, and GET does not sign the user out (`FUNC-01`, `SEC-04`). |
+| `logout-ui` | `sign-out`, `task-list` | Add a visible Sign out button in a CSRF-protected POST form targeting the named logout route in authenticated task-page navigation; reuse it for the directory when STM-07 adds that page. Do not use a GET logout link or show the control on anonymous sign-in. Verify the form is present on authenticated task pages, valid submission redirects to sign-in and invalidates the session, replay cannot access protected pages, and missing/invalid CSRF returns `403` without signing out (`FUNC-01`, `SEC-04`, `HARD-03`). |
 
 ## Protected features
 
@@ -94,7 +96,7 @@ The listed tasks supply implementation or verification evidence; STM-10 and STM-
 
 | REQ ID | Stable ID / description | Epic items | Detailed evidence |
 | --- | --- | --- | --- |
-| REQ-001 | FUNC-01: Sign-in/out navigation | STM-03, STM-04 | `sign-in`, `session-expiry`, `sign-out` |
+| REQ-001 | FUNC-01: Root and sign-in/out navigation | STM-03, STM-04 | `root-entry`, `sign-in`, `session-expiry`, `sign-out`, `logout-ui` |
 | REQ-002 | FUNC-02: Task list and empty state | STM-05 | `task-list`, `task-create` |
 | REQ-003 | FUNC-03: Task detail | STM-05 | `task-detail`, `task-list` |
 | REQ-004 | FUNC-04: Create Open task | STM-05 | `task-model`, `task-create` |
@@ -112,14 +114,14 @@ The listed tasks supply implementation or verification evidence; STM-10 and STM-
 | REQ-016 | SEC-01: Active-account authentication | STM-03, STM-11 | `sign-in` |
 | REQ-017 | SEC-02: Fresh opaque session ID | STM-04, STM-11 | `session-backend`, `sign-in` |
 | REQ-018 | SEC-03: Session cookie attributes | STM-04, STM-09, STM-11 | `session-backend`, `live-https` |
-| REQ-019 | SEC-04: Server-side logout invalidation | STM-04, STM-11 | `sign-out`, `request-guards` |
+| REQ-019 | SEC-04: Server-side logout invalidation | STM-04, STM-11 | `sign-out`, `logout-ui`, `request-guards` |
 | REQ-020 | SEC-05: Absolute 30-minute expiry | STM-04, STM-11 | `session-expiry`, `request-guards` |
 | REQ-021 | SEC-06: Protected-route session checks | STM-04, STM-08, STM-11 | `session-gate`, `request-guards` |
 | REQ-022 | SEC-07: Task ownership enforcement | STM-06, STM-11 | All task views and cross-account acceptance checks |
 | REQ-023 | SEC-08: Read-only directory permission | STM-07, STM-11 | `directory-permission`, `account-directory` |
 | REQ-024 | HARD-01: Untrusted input handling | STM-08, STM-11 | `input-review`, shared title validator |
 | REQ-025 | HARD-02: Salted password hashing | STM-03, STM-11 | `sign-in`, `demo-seed`, password hash acceptance checks |
-| REQ-026 | HARD-03: CSRF and safe GET behavior | STM-08, STM-11 | `request-guards` |
+| REQ-026 | HARD-03: CSRF and safe GET behavior | STM-04, STM-08, STM-11 | `logout-ui`, `request-guards` |
 | REQ-027 | DEL-01: Submission package | STM-12 | `submission-package` |
 
 ## Completion gate

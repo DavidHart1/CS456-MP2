@@ -129,6 +129,10 @@ python manage.py check
 python manage.py test tasks -v 2
 ```
 
+For hands-on local testing after setup, run `python manage.py runserver` and
+open `http://127.0.0.1:8000/`. This development server uses HTTP;
+reliable browser sign-in with the configured secure session cookies requires HTTPS.
+
 ### STM-03 contract tests
 
 Run the authentication and demo-initialization contract tests with:
@@ -139,6 +143,8 @@ python manage.py test tasks.test_authentication tasks.test_demo_seed -v 2
 
 The one-time initialization design is recorded in
 [ADR 0001](./docs/adr/0001-one-time-demo-initialization.md).
+Root navigation is documented in
+[ADR 0002](./docs/adr/0002-root-route-navigation.md).
 
 ## Local Demo Accounts and Sign-in
 
@@ -152,6 +158,10 @@ These accounts are for local coursework only. Each standard user starts with
 one `Open` sample task. The administrator receives the dedicated directory
 permission without Django staff or superuser privileges. Passwords are stored
 as independently salted Django hashes.
+
+GET or HEAD `/` redirects to `/login/` for anonymous or invalid sessions and
+`/tasks/` for authenticated sessions. The redirect ignores `next` and does not
+renew the session or change application data; other methods are rejected.
 
 GET `/login/` displays the CSRF-protected sign-in form. Valid active-account
 credentials establish a fresh database-backed session and redirect to `/tasks/`.
@@ -196,7 +206,7 @@ and logout remain STM-04 work.
 - Django system check: Passed
 - Migration-consistency check: Passed
 - Clean SQLite migrations and seed/reseed across processes: Passed on Windows
-- Automated tests: 50 passed on Windows with Python 3.12.10, including integrated
+- Automated tests: 54 passed on Windows with Python 3.12.10, including root navigation, integrated
   sign-in-to-task-list and CRUD/session-gate checks
 - Linux foundation: Previously verified; STM-03 verification pending
 - Apple Silicon macOS: Pending verification

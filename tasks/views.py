@@ -1,16 +1,21 @@
-from django.contrib.auth.views import LoginView
-from django.utils.decorators import method_decorator
-from django.http import HttpResponseBadRequest
-from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import LoginView
+from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.decorators import method_decorator
 from django.views.decorators.http import (
-        require_safe,
-        require_http_methods,
-        require_POST
+    require_http_methods,
+    require_POST,
+    require_safe,
 )
 
-from .models import Task
 from .forms import TaskForm
+from .models import Task
+
+
+@require_safe
+def home(request: HttpRequest) -> HttpResponse:
+    return redirect("tasks:task_list" if request.user.is_authenticated else "login")
 
 
 @method_decorator(require_http_methods(["GET", "POST"]), name="dispatch")
