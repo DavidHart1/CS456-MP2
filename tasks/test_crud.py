@@ -79,27 +79,35 @@ class TaskCRUDTests(TestCase):
         self.assertEqual(self.task1.title, "Updated Task")
 
     def test_complete_task(self):
+        original_title = self.task1.title
+
         response = self.client.post(
-            reverse("tasks:task_complete", args=[self.task1.id])
+            reverse("tasks:task_status", args=[self.task1.id]),
+            {"status": "Done"}
         )
 
         self.assertEqual(response.status_code, 302)
 
         self.task1.refresh_from_db()
         self.assertEqual(self.task1.status, Task.Status.DONE)
+        self.assertEqual(self.task1.title, original_title)
 
     def test_reopen_task(self):
         self.task1.status = Task.Status.DONE
         self.task1.save()
 
+        original_title = self.task1.title
+
         response = self.client.post(
-            reverse("tasks:task_reopen", args=[self.task1.id])
+            reverse("tasks:task_status", args=[self.task1.id]),
+            {"status": "Open"}
         )
 
         self.assertEqual(response.status_code, 302)
 
         self.task1.refresh_from_db()
         self.assertEqual(self.task1.status, Task.Status.OPEN)
+        self.assertEqual(self.task1.title, original_title)
 
     def test_delete_task(self):
         response = self.client.post(

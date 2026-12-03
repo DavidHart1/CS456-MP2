@@ -1,3 +1,4 @@
+from django.http import HttpResponseBadRequest
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import (
@@ -83,38 +84,28 @@ def task_rename(request, task_id):
         "tasks/task_form.html",
         {"form": form}
     )
+
 @login_required
 @require_POST
-def task_complete(request, task_id):
+def task_status(request, task_id):
     task = get_object_or_404(
         Task,
         id=task_id,
         owner=request.user
     )
 
-    task.status = Task.Status.DONE
+    status = request.POST.get("status")
+
+    if status not in Task.Status.values:
+        return HttpResponseBadRequest("Invalid task status.")
+
+    task.status = status
     task.save(update_fields=["status"])
 
     return redirect("tasks:task_detail", task_id=task.id)
 
-
 @login_required
-@require_POST
-def task_reopen(request, task_id):
-    task = get_object_or_404(
-        Task,
-        id=task_id,
-        owner=request.user
-    )
-
-    task.status = Task.Status.OPEN
-    task.save(update_fields=["status"])
-
-    return redirect("tasks:task_detail", task_id=task.id)
-
-
-@login_required
-@require_POST
+@require_http_methods(["GET", "POST"])
 def task_delete(request, task_id):
     task = get_object_or_404(
         Task,
@@ -122,6 +113,12 @@ def task_delete(request, task_id):
         owner=request.user
     )
 
-    task.delete()
+    if request.method == "POST":
+        task.delete()
+        return redirect("tasks:task_list")
 
-    return redirect("tasks:task_list")
+    return render(
+        request,
+        "tasks/task_confirm_delete.html",
+        {"task": task}
+    )

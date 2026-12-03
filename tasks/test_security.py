@@ -54,7 +54,8 @@ class TaskSecurityTests(TestCase):
 
     def test_unauthorized_complete(self):
         response = self.client.post(
-            reverse("tasks:task_complete", args=[self.task2.id])
+            reverse("tasks:task_status", args=[self.task2.id]),
+            {"status": "Done"}
         )
 
         self.assertEqual(response.status_code, 404)
@@ -67,7 +68,8 @@ class TaskSecurityTests(TestCase):
         self.task2.save()
 
         response = self.client.post(
-            reverse("tasks:task_reopen", args=[self.task2.id])
+            reverse("tasks:task_status", args=[self.task2.id]),
+            {"status": "Open"}
         )
 
         self.assertEqual(response.status_code, 404)
@@ -127,19 +129,37 @@ class TaskSecurityTests(TestCase):
         )
 
     def test_state_changing_get_requests(self):
-        for action in ["complete", "reopen", "delete"]:
-            with self.subTest(action=action):
-                response = self.client.get(
-                    reverse(
-                        f"tasks:task_{action}",
-                        args=[self.task1.id]
-                    )
-                )
+        response = self.client.get(
+            reverse("tasks:task_status", args=[self.task1.id])
+        )
+        self.assertEqual(response.status_code, 405)
 
-                self.assertEqual(response.status_code, 405)
+        response = self.client.get(
+            reverse("tasks:task_delete", args=[self.task1.id])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(
+            response, "tasks/task_confirm_delete.html"
+        )
 
         self.task1.refresh_from_db()
         self.assertEqual(self.task1.status, Task.Status.OPEN)
+
+    def test_invalid_task_status(self):
+        original_status = self.task1.status
+        original_title = self.task1.title
+
+        for data in [{"status": "Invalid"}, {"status": ""}, {}]:
+            with self.subTest(data=data):
+                response = self.client.post(
+                    reverse("tasks:task_status",
+                            args=[self.task1.id]),
+                    data
+                )
+                self.assertEqual(response.status_code, 400)
+                self.task1.refresh_from_db()
+                self.assertEqual(self.task1.status, original_status)
+                self.assertEqual(self.task1.title, original_title)
 
     def test_invalid_task_title(self):
         for title in ["", "   ", "A" * 1025]:
