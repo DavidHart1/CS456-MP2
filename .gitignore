@@ -47,6 +47,7 @@ htmlcov/
 .nox/
 
 # Local editor and operating-system artifacts
+.planning/
 .idea/
 *.swp
 *.swo

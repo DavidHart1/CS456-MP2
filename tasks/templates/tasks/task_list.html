@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>My Tasks</title>
+</head>
+<body>
+
+    <h1>My Tasks</h1>
+
+    <p>Welcome, {{ request.user.username }}</p>
+   <a href="{% url 'tasks:task_create' %}">
+       Create New Task
+   </a>
+    <ul>
+        {% for task in tasks %}
+            <li>
+                <a href="{% url 'tasks:task_detail' task.id %}">
+                    {{ task.title }}
+                </a>
+                - {{ task.status }}
+            </li>
+        {% empty %}
+            <li>No tasks available.</li>
+        {% endfor %}
+    </ul>
+
+</body>
+</html>
