@@ -1,6 +1,16 @@
 from django.contrib.auth.views import LoginView
 from django.utils.decorators import method_decorator
-from django.views.decorators.http import require_http_methods
+from django.http import HttpResponseBadRequest
+from django.shortcuts import render, get_object_or_404, redirect
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import (
+        require_safe,
+        require_http_methods,
+        require_POST
+)
+
+from .models import Task
+from .forms import TaskForm
 
 
 @method_decorator(require_http_methods(["GET", "POST"]), name="dispatch")
@@ -10,3 +20,116 @@ class SignInView(LoginView):
 
     def get_success_url(self) -> str:
         return "/tasks/"
+
+
+@login_required(login_url="/login/", redirect_field_name=None)
+@require_safe
+def task_list(request):
+    tasks = Task.objects.filter(
+        owner=request.user
+    ).order_by("id")
+
+    return render(
+        request,
+        "tasks/task_list.html",
+        {"tasks": tasks}
+    )
+
+
+@login_required(login_url="/login/", redirect_field_name=None)
+@require_safe
+def task_detail(request, task_id):
+    task = get_object_or_404(
+        Task,
+        id=task_id,
+        owner=request.user
+    )
+
+    return render(
+        request,
+        "tasks/task_detail.html",
+        {"task": task}
+    )
+
+
+@login_required(login_url="/login/", redirect_field_name=None)
+@require_http_methods(["GET", "POST"])
+def task_create(request):
+    if request.method == "POST":
+        form = TaskForm(request.POST)
+
+        if form.is_valid():
+            task = form.save(commit=False)
+            task.owner = request.user
+            task.save()
+
+            return redirect("tasks:task_list")
+    else:
+        form = TaskForm()
+
+    return render(
+        request,
+        "tasks/task_form.html",
+        {"form": form}
+    )
+@login_required(login_url="/login/", redirect_field_name=None)
+@require_http_methods(["GET", "POST"])
+def task_rename(request, task_id):
+    task = get_object_or_404(
+        Task,
+        id=task_id,
+        owner=request.user
+    )
+
+    if request.method == "POST":
+        form = TaskForm(request.POST, instance=task)
+
+        if form.is_valid():
+            form.save()
+            return redirect("tasks:task_detail", task_id=task.id)
+    else:
+        form = TaskForm(instance=task)
+
+    return render(
+        request,
+        "tasks/task_form.html",
+        {"form": form}
+    )
+
+@login_required(login_url="/login/", redirect_field_name=None)
+@require_POST
+def task_status(request, task_id):
+    task = get_object_or_404(
+        Task,
+        id=task_id,
+        owner=request.user
+    )
+
+    status = request.POST.get("status")
+
+    if status not in Task.Status.values:
+        return HttpResponseBadRequest("Invalid task status.")
+
+    task.status = status
+    task.save(update_fields=["status"])
+
+    return redirect("tasks:task_detail", task_id=task.id)
+
+@login_required(login_url="/login/", redirect_field_name=None)
+@require_http_methods(["GET", "POST"])
+def task_delete(request, task_id):
+    task = get_object_or_404(
+        Task,
+        id=task_id,
+        owner=request.user
+    )
+
+    if request.method == "POST":
+        task.delete()
+        return redirect("tasks:task_list")
+
+    return render(
+        request,
+        "tasks/task_confirm_delete.html",
+        {"task": task}
+    )

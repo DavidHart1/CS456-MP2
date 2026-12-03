@@ -7,6 +7,8 @@ from django.contrib.sessions.models import Session
 from django.test import Client, TestCase
 from django.utils import timezone
 
+from .models import Task
+
 
 User = get_user_model()
 
@@ -53,6 +55,33 @@ class SignInTests(TestCase):
             stored_session.get_decoded()[SESSION_KEY],
             str(self.user.pk),
         )
+
+    def test_successful_login_opens_only_the_authenticated_users_tasks(self):
+        own_task = Task.objects.create(owner=self.user, title="Signed-in user's task")
+        other_task = Task.objects.create(
+            owner=self.other_user, title="Another user's private task",
+        )
+        client = Client(enforce_csrf_checks=True)
+        response = client.get("/login/", secure=True)
+        self.assertEqual(response.status_code, 200)
+        token = client.cookies[settings.CSRF_COOKIE_NAME].value
+
+        response = client.post(
+            "/login/",
+            {
+                "username": self.user.username,
+                "password": self.password,
+                "csrfmiddlewaretoken": token,
+            },
+            secure=True,
+            HTTP_REFERER="https://testserver/login/",
+            follow=True,
+        )
+
+        self.assertRedirects(response, "/tasks/")
+        self.assertTemplateUsed(response, "tasks/task_list.html")
+        self.assertContains(response, own_task.title, html=True)
+        self.assertNotContains(response, other_task.title, html=True)
 
     def test_invalid_credentials_show_same_generic_error_without_authenticating(self):
         expected_errors = None

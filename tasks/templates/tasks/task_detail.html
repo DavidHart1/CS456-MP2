@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Task Details</title>
+</head>
+<body>
+    <h1>Task Details</h1>
+
+    <p><strong>Title:</strong> {{ task.title }}</p>
+    <p><strong>Status:</strong> {{ task.status }}</p>
+
+    <form method="post"
+          action="{% url 'tasks:task_status' task.id %}">
+        {% csrf_token %}
+
+        {% if task.status == "Open" %}
+            <button type="submit" name="status" value="Done">
+                Complete Task
+            </button>
+        {% else %}
+            <button type="submit" name="status" value="Open">
+                Reopen Task
+            </button>
+        {% endif %}
+    </form>
+
+    <a href="{% url 'tasks:task_rename' task.id %}">
+        Rename Task
+    </a>
+
+    <a href="{% url 'tasks:task_list' %}">
+        Back to My Tasks
+    </a>
+
+    <a href="{% url 'tasks:task_delete' task.id %}">
+        Delete Task
+    </a>
+</body>
+</html>

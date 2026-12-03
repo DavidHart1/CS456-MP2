@@ -158,13 +158,15 @@ credentials establish a fresh database-backed session and redirect to `/tasks/`.
 Invalid credentials receive a generic error. Already-signed-in GET/POST visits
 redirect without changing the account, session identifier, or existing expiry.
 Submitted `next` values are ignored; other HTTP methods return `405`.
+The integrated STM-05 routes now open the authenticated user's task list and
+provide owner-scoped task CRUD, with direct `/login/` redirects for invalid
+sessions.
 
 Session cookies are `Secure`, `HttpOnly`, and `SameSite=Lax`. Automated sign-in
 tests use HTTPS requests; they are not live HTTPS verification. The HTTPS proxy
-and task-list page are not implemented yet, so the browser workflow is incomplete:
-the successful `/tasks/` redirect currently reaches a `404`, and authenticated
-sessions require HTTPS for reliable browser use. Absolute 30-minute expiry,
-protected-route enforcement, and logout remain STM-04 work.
+is not implemented yet, so the browser workflow is incomplete: authenticated
+sessions require HTTPS for reliable browser use. Absolute 30-minute expiry
+and logout remain STM-04 work.
 
 ## STM-02 Implementation
 
@@ -194,13 +196,14 @@ protected-route enforcement, and logout remain STM-04 work.
 - Django system check: Passed
 - Migration-consistency check: Passed
 - Clean SQLite migrations and seed/reseed across processes: Passed on Windows
-- Automated tests: See the test command above for the current result
+- Automated tests: 50 passed on Windows with Python 3.12.10, including integrated
+  sign-in-to-task-list and CRUD/session-gate checks
 - Linux foundation: Previously verified; STM-03 verification pending
 - Apple Silicon macOS: Pending verification
 - Complete browser/HTTPS platform workflow: Pending implementation and verification
 
 ## Project Status
 
-STM-02 foundation and STM-03 sign-in/demo initialization are implemented.
-Secure-session expiry and logout, task management, the account directory,
+STM-02 foundation, STM-03 sign-in/demo initialization, and STM-05 task CRUD are
+integrated. Secure-session expiry and logout, the account directory,
 Docker Compose, and HTTPS configuration remain for subsequent tasks.
