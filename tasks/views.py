@@ -11,7 +11,7 @@ from .models import Task
 from .forms import TaskForm
 
 
-@login_required
+@login_required(login_url="/login/", redirect_field_name=None)
 @require_safe
 def task_list(request):
     tasks = Task.objects.filter(
@@ -25,7 +25,7 @@ def task_list(request):
     )
 
 
-@login_required
+@login_required(login_url="/login/", redirect_field_name=None)
 @require_safe
 def task_detail(request, task_id):
     task = get_object_or_404(
@@ -41,7 +41,7 @@ def task_detail(request, task_id):
     )
 
 
-@login_required
+@login_required(login_url="/login/", redirect_field_name=None)
 @require_http_methods(["GET", "POST"])
 def task_create(request):
     if request.method == "POST":
@@ -61,7 +61,7 @@ def task_create(request):
         "tasks/task_form.html",
         {"form": form}
     )
-@login_required
+@login_required(login_url="/login/", redirect_field_name=None)
 @require_http_methods(["GET", "POST"])
 def task_rename(request, task_id):
     task = get_object_or_404(
@@ -85,7 +85,7 @@ def task_rename(request, task_id):
         {"form": form}
     )
 
-@login_required
+@login_required(login_url="/login/", redirect_field_name=None)
 @require_POST
 def task_status(request, task_id):
     task = get_object_or_404(
@@ -104,7 +104,7 @@ def task_status(request, task_id):
 
     return redirect("tasks:task_detail", task_id=task.id)
 
-@login_required
+@login_required(login_url="/login/", redirect_field_name=None)
 @require_http_methods(["GET", "POST"])
 def task_delete(request, task_id):
     task = get_object_or_404(
