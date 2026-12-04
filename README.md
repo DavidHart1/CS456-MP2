@@ -146,6 +146,19 @@ The one-time initialization design is recorded in
 Root navigation is documented in
 [ADR 0002](./docs/adr/0002-root-route-navigation.md).
 
+### STM-04 session contract tests
+
+```powershell
+.\.venv\Scripts\python.exe manage.py test tasks.test_sessions -v 2
+```
+
+These contracts cover fixed 30-minute expiry, protected reads and writes,
+stale forms, POST-only logout, CSRF, and old-session replay. They exercise
+production login/logout and task routes as well as isolated test-only session
+write probes. The rendered Sign out form is checked on task pages, including
+empty lists and validation errors, then submitted through CSRF enforcement.
+Account-directory integration and live HTTPS/browser verification remain separate.
+
 ## Local Demo Accounts and Sign-in
 
 | Username | Password | Role |
@@ -175,8 +188,37 @@ sessions.
 Session cookies are `Secure`, `HttpOnly`, and `SameSite=Lax`. Automated sign-in
 tests use HTTPS requests; they are not live HTTPS verification. The HTTPS proxy
 is not implemented yet, so the browser workflow is incomplete: authenticated
-sessions require HTTPS for reliable browser use. Absolute 30-minute expiry
-and logout remain STM-04 work.
+sessions require HTTPS for reliable browser use.
+
+## Secure Sessions
+
+Successful sign-in sets one absolute server-clock deadline 30 minutes later.
+Normal activity, session writes, and authenticated sign-in revisits do not
+extend it. Django's database backend rejects the session at the deadline even
+if the browser retains the cookie; deleting expired rows is not required for
+enforcement.
+
+POST `/logout/` with a valid CSRF token deletes the current server-side session
+before redirecting to `/login/`. Replaying its old identifier cannot authenticate;
+other sessions remain valid. Authorized GET and other non-POST requests return
+`405` without signing out. Missing or invalid CSRF on an unsafe request returns
+`403` without signing out.
+
+Protected views use Django's
+`login_required(login_url="/login/", redirect_field_name=None)` decorator.
+Requests without a valid authenticated session redirect directly to `/login/`;
+no original action is replayed after sign-in. Apply this same gate to future
+task/account views, outside their HTTP-method decorators. Keep Django's CSRF
+middleware enabled; unsafe requests must pass CSRF before reaching the gate.
+Every authenticated task page has a Sign out button in a separate
+CSRF-protected POST form, including the empty list, create/rename forms,
+validation errors, task details, and delete confirmation. Signing out discards
+unsaved form edits without applying them. The shared
+`tasks/authenticated_navigation.html` include can also serve the future account
+directory; never replace the form with a GET logout link.
+
+Existing sessions created before STM-04 should be signed out and signed in again
+to receive the new deadline.
 
 ## STM-02 Implementation
 
@@ -201,19 +243,38 @@ and logout remain STM-04 work.
 - Environment-configured demo password with no hardcoded fallback
 - Explicit failure and rollback for missing passwords or conflicting usernames
 
+## STM-04 Implementation
+
+- Absolute 30-minute database session expiry (SEC-05)
+- Authenticated POST logout and immediate server-side invalidation (FUNC-01, SEC-04)
+- Shared Sign out navigation form on authenticated task pages (FUNC-01, HARD-03)
+- Reusable Django route-gate pattern with fixed sign-in redirects (SEC-06)
+- CSRF, safe-method, stale-form, and old-session replay contracts (HARD-03)
+- Preserved login rotation and secure-cookie settings (SEC-02, SEC-03)
+
+The session suite verifies expiry with test-only session-write probes and actual
+task forms. Rendered-form submission checks CSRF failures, logout invalidation,
+replayed-cookie denial on task reads/writes, and unchanged task data after
+signing in again. Account-directory integration and real HTTPS cookie inspection
+remain outstanding.
+
 ## Verification Results
 
 - Django system check: Passed
 - Migration-consistency check: Passed
 - Clean SQLite migrations and seed/reseed across processes: Passed on Windows
-- Automated tests: 54 passed on Windows with Python 3.12.10, including root navigation, integrated
-  sign-in-to-task-list and CRUD/session-gate checks
+- Automated tests: 68 passed on Windows with Python 3.12.10, including 14 STM-04
+  session/logout tests, root navigation, and integrated CRUD/session guards
+- Live HTTP test with an isolated database: login, rendered logout form,
+  method/CSRF guards, server-side invalidation, real-task old-key replay, and
+  re-login passed; explicit cookie transport, not HTTPS/browser evidence
 - Linux foundation: Previously verified; STM-03 verification pending
 - Apple Silicon macOS: Pending verification
 - Complete browser/HTTPS platform workflow: Pending implementation and verification
 
 ## Project Status
 
-STM-02 foundation, STM-03 sign-in/demo initialization, and STM-05 task CRUD are
-integrated. Secure-session expiry and logout, the account directory,
-Docker Compose, and HTTPS configuration remain for subsequent tasks.
+STM-02 foundation, STM-03 sign-in/demo initialization and root navigation,
+STM-04 session expiry and logout, and STM-05 task CRUD are integrated.
+The account directory, Docker Compose, and HTTPS configuration remain for
+subsequent tasks.

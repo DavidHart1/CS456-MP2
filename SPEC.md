@@ -97,6 +97,7 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 
 - Use a dedicated Django permission for the account directory. Grant it to the app's administrator role without requiring Django staff or superuser privileges. It does not bypass task ownership.
 - Reject unsupported methods with `405` for authorized requests to a matched route, subject to CSRF checks where applicable. In particular, GET must not sign a user out, change task status, or confirm deletion.
+- Authenticated task pages expose a visible Sign out button in a CSRF-protected POST form targeting `/logout/`, not a GET link. Keep it separate from task mutation forms, including on validation errors and the empty task list. Submitting it signs out without saving unsaved task edits.
 - If a session expires while a form is open, a submission that passes CSRF checks redirects to sign-in without changing task data. Signing in again opens the task list; the original submission is not replayed. A submission that fails CSRF checks instead returns `403`.
 - The root route is navigation only, not a sign-in or mutation endpoint. Unknown, expired, and invalidated sessions follow its anonymous redirect. Other methods return `405`, subject to applicable CSRF checks. See [ADR 0002](./docs/adr/0002-root-route-navigation.md).
 

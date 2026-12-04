@@ -49,6 +49,9 @@ htmlcov/
 # Local editor and operating-system artifacts
 .planning/
 .idea/
+/.vscode/settings.json
+/.flake8
+/ruff.toml
 *.swp
 *.swo
 *~

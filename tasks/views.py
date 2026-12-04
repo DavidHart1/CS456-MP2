@@ -1,7 +1,12 @@
+from datetime import timedelta
+
+from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.views import LoginView
 from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.http import (
     require_http_methods,
@@ -25,6 +30,18 @@ class SignInView(LoginView):
 
     def get_success_url(self) -> str:
         return "/tasks/"
+
+    def form_valid(self, form: AuthenticationForm) -> HttpResponse:
+        response = super().form_valid(form)
+        self.request.session.set_expiry(timezone.now() + timedelta(minutes=30))
+        return response
+
+
+@login_required(login_url="/login/", redirect_field_name=None)
+@require_POST
+def sign_out(request: HttpRequest) -> HttpResponse:
+    logout(request)
+    return redirect("login")
 
 
 @login_required(login_url="/login/", redirect_field_name=None)
@@ -77,6 +94,8 @@ def task_create(request):
         "tasks/task_form.html",
         {"form": form}
     )
+
+
 @login_required(login_url="/login/", redirect_field_name=None)
 @require_http_methods(["GET", "POST"])
 def task_rename(request, task_id):
@@ -101,6 +120,7 @@ def task_rename(request, task_id):
         {"form": form}
     )
 
+
 @login_required(login_url="/login/", redirect_field_name=None)
 @require_POST
 def task_status(request, task_id):
@@ -119,6 +139,7 @@ def task_status(request, task_id):
     task.save(update_fields=["status"])
 
     return redirect("tasks:task_detail", task_id=task.id)
+
 
 @login_required(login_url="/login/", redirect_field_name=None)
 @require_http_methods(["GET", "POST"])
