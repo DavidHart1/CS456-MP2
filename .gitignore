@@ -30,6 +30,7 @@ dist/
 /caddy-config/
 /caddy/data/
 /caddy/config/
+/.local-certs/
 *.key
 *-key.pem
 *.p12

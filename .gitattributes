@@ -1,0 +1,5 @@
+Dockerfile text eol=lf
+Caddyfile text eol=lf
+compose.yaml text eol=lf
+docker/*.sh text eol=lf
+docker/*.py text eol=lf
