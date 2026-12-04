@@ -159,6 +159,22 @@ class SignInTests(TestCase):
             str(self.user.pk),
         )
 
+    def test_login_uses_shared_shell_and_associates_generic_errors(self):
+        response = self.client.post(
+            "/login/",
+            {"username": self.user.username, "password": "not-the-password"},
+            secure=True,
+        )
+        self.assertTemplateUsed(response, "tasks/base.html")
+        self.assertContains(response, 'href="/static/tasks/app.css"')
+        self.assertContains(response, 'aria-describedby="form-errors"')
+        self.assertContains(response, 'id="form-errors"', count=1)
+        self.assertContains(response, '<label for="id_username"', count=1)
+        self.assertContains(response, '<label for="id_password"', count=1)
+        self.assertNotContains(response, "not-the-password")
+        self.assertNotContains(response, 'aria-label="Account"')
+        self.assertNotContains(response, "<script")
+
     def test_successful_login_opens_only_the_authenticated_users_tasks(self):
         own_task = Task.objects.create(owner=self.user, title="Signed-in user's task")
         other_task = Task.objects.create(

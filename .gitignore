@@ -22,6 +22,7 @@ dist/
 *.sqlite3-wal
 *.sqlite3-shm
 /staticfiles/
+/node_modules/
 *.log
 
 # Private credentials and local Caddy state

@@ -51,6 +51,11 @@ class AccountDirectoryTests(TestCase):
         self.assertContains(response, "directory_admin")
         self.assertContains(response, "Standard User")
         self.assertContains(response, "Administrator")
+        self.assertTemplateUsed(response, "tasks/base.html")
+        self.assertContains(response, 'scope="col"', count=2)
+        self.assertContains(response, "<caption")
+        self.assertContains(response, 'href="/static/tasks/app.css"')
+        self.assertContains(response, "Sign out")
 
     def test_directory_is_read_only(self):
         self.client.force_login(self.admin)

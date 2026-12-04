@@ -1,15 +1,13 @@
 {% if request.user.is_authenticated %}
-<nav aria-label="Account">
-
+<nav aria-label="Account" class="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-white p-6 shadow-sm">
+    <a href="{% url 'tasks:task_list' %}" class="inline-flex min-h-11 items-center rounded-md font-semibold text-blue-700 hover:text-blue-800 hover:underline">My Tasks</a>
     {% if perms.tasks.view_account_directory %}
-        <a href="{% url 'account_directory' %}">
-            Account Directory
-        </a>
+        <a href="{% url 'account_directory' %}" class="inline-flex min-h-11 items-center rounded-md font-medium text-blue-700 hover:text-blue-800 hover:underline">Account Directory</a>
     {% endif %}
-
+    <p class="min-w-0 flex-1 basis-full text-sm text-slate-600 [overflow-wrap:anywhere] sm:basis-auto">Signed in as <span class="font-medium text-slate-900">{{ request.user.username }}</span></p>
     <form method="post" action="{% url 'logout' %}">
         {% csrf_token %}
-        <button type="submit">Sign out</button>
+        <button type="submit" class="inline-flex min-h-11 items-center justify-center rounded-md border border-slate-500 bg-white px-4 py-2 font-medium text-slate-700 hover:bg-slate-100">Sign out</button>
     </form>
 </nav>
 {% endif %}

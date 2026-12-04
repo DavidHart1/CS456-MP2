@@ -14,7 +14,7 @@ from django.views.decorators.http import (
     require_safe,
 )
 
-from .forms import TaskForm
+from .forms import SignInForm, TaskForm
 from .models import Task
 
 
@@ -26,6 +26,7 @@ def home(request: HttpRequest) -> HttpResponse:
 @method_decorator(require_http_methods(["GET", "POST"]), name="dispatch")
 class SignInView(LoginView):
     template_name = "tasks/login.html"
+    authentication_form = SignInForm
     redirect_authenticated_user = True
 
     def get_success_url(self) -> str:

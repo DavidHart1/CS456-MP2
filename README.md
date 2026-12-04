@@ -15,6 +15,7 @@ management, and access control.
 - Django 5.2
 - SQLite
 - Django Groups and Permissions
+- Tailwind CSS 4 (compiled locally; no browser runtime or CDN)
 
 ## Local Development Setup
 
@@ -48,6 +49,9 @@ Activate on Windows PowerShell:
 ```bash
 python -m pip install -r requirements.txt
 ```
+
+The compiled CSS is included in the repository. Node.js and npm are not
+required to install or run the Django application.
 
 ### 4. Configure the local environment
 
@@ -129,9 +133,45 @@ python manage.py check
 python manage.py test tasks -v 2
 ```
 
-For hands-on local testing after setup, run `python manage.py runserver` and
-open `http://127.0.0.1:8000/`. This development server uses HTTP;
+For hands-on local testing after setup, activate the Python environment and run:
+
+```bash
+python manage.py runserver
+```
+
+Open `http://127.0.0.1:8000/`. Django serves the committed stylesheet without a
+frontend build step. The optional `npm run dev` shortcut also starts Django;
+it does not rebuild CSS.
+
+The CSS source is [tasks/static_src/app.css](./tasks/static_src/app.css);
+the compiled [tasks/static/tasks/app.css](./tasks/static/tasks/app.css) is
+committed alongside it. Only contributors changing template utilities, form
+widget classes, or CSS source need Node.js 24 LTS (including npm). To rebuild:
+
+```bash
+npm ci
+npm run build:css
+```
+
+Commit the regenerated stylesheet with the source changes. The package lockfile
+pins the build dependencies; `node_modules` remains ignored. For continuous CSS
+rebuilding, use `npm run watch:css` in a second terminal while Django is running,
+then run `npm run build:css` to produce the minified version before committing.
+Use `python manage.py findstatic tasks/app.css` to verify Django can locate it.
+No external fonts, CSS CDN, or JavaScript are required for the existing workflows.
+The shared layout and accessibility criteria are specified in UX-01 / REQ-028
+in [SPEC.md](./SPEC.md), with the build decision in
+[ADR 0004](./docs/adr/0004-tailwind-css-presentation.md).
+
+The development server uses HTTP;
 reliable browser sign-in with the configured secure session cookies requires HTTPS.
+Docker/Compose and HTTPS proxy setup remain STM-09 work. When those builds are
+added, they must include the committed CSS in static-asset collection/delivery;
+they do not need Node or CSS compilation for normal startup. Their
+absence is not evidence that the container acceptance checks pass.
+
+For a Python-only backend test run, CSS compilation is not required. These tests
+verify template markup and application behavior, not browser styling.
 
 ### STM-03 contract tests
 

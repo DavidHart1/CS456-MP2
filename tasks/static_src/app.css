@@ -1,0 +1,13 @@
+@import "tailwindcss" source(none);
+@source "../templates";
+@source "../forms.py";
+
+@layer base {
+    a, button, input {
+        @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700;
+    }
+
+    button {
+        @apply cursor-pointer;
+    }
+}

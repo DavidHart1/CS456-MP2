@@ -1,31 +1,28 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Account Directory</title>
-</head>
-<body>
-    {% include "tasks/authenticated_navigation.html" %}
-
-    <h1>Account Directory</h1>
-
-    <a href="{% url 'tasks:task_list' %}">Back to My Tasks</a>
-
-    <table>
+{% extends "tasks/base.html" %}
+{% block title %}Account Directory - Secure Task Manager{% endblock %}
+{% block content %}
+    <header class="space-y-2">
+        <h1 class="text-2xl font-bold">Account Directory</h1>
+        <p class="text-slate-600">Read-only account usernames and roles.</p>
+    </header>
+    <a href="{% url 'tasks:task_list' %}" class="inline-flex min-h-11 items-center rounded-md font-medium text-blue-700 hover:text-blue-800 hover:underline">Back to My Tasks</a>
+    <div class="rounded-lg bg-white p-6 shadow-sm">
+    <table class="w-full table-fixed text-left">
+        <caption class="sr-only">Accounts and their roles</caption>
         <thead>
-            <tr>
-                <th>Username</th>
-                <th>Role</th>
+            <tr class="border-b border-slate-300">
+                <th scope="col" class="w-1/2 pr-4 pb-3 font-semibold">Username</th>
+                <th scope="col" class="pb-3 font-semibold">Role</th>
             </tr>
         </thead>
         <tbody>
             {% for account in accounts %}
-            <tr>
-                <td>{{ account.username }}</td>
-                <td>{{ account.role }}</td>
+            <tr class="border-b border-slate-200 last:border-0">
+                <td class="py-3 pr-4 align-top [overflow-wrap:anywhere]">{{ account.username }}</td>
+                <td class="py-3 align-top [overflow-wrap:anywhere]">{{ account.role }}</td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
-</body>
-</html>
+    </div>
+{% endblock %}

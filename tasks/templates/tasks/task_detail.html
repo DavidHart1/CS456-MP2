@@ -1,41 +1,26 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Task Details</title>
-</head>
-<body>
-    {% include "tasks/authenticated_navigation.html" %}
-    <h1>Task Details</h1>
-
-    <p><strong>Title:</strong> {{ task.title }}</p>
-    <p><strong>Status:</strong> {{ task.status }}</p>
-
-    <form method="post"
-          action="{% url 'tasks:task_status' task.id %}">
-        {% csrf_token %}
-
-        {% if task.status == "Open" %}
-            <button type="submit" name="status" value="Done">
-                Complete Task
-            </button>
-        {% else %}
-            <button type="submit" name="status" value="Open">
-                Reopen Task
-            </button>
-        {% endif %}
-    </form>
-
-    <a href="{% url 'tasks:task_rename' task.id %}">
-        Rename Task
-    </a>
-
-    <a href="{% url 'tasks:task_list' %}">
-        Back to My Tasks
-    </a>
-
-    <a href="{% url 'tasks:task_delete' task.id %}">
-        Delete Task
-    </a>
-</body>
-</html>
+{% extends "tasks/base.html" %}
+{% block title %}Task Details - Secure Task Manager{% endblock %}
+{% block content %}
+    <a href="{% url 'tasks:task_list' %}" class="inline-flex min-h-11 items-center rounded-md font-medium text-blue-700 hover:text-blue-800 hover:underline">Back to My Tasks</a>
+    <section class="space-y-6 rounded-lg bg-white p-6 shadow-sm">
+        <h1 class="text-2xl font-bold">Task Details</h1>
+        <dl class="space-y-4">
+            <div class="space-y-1">
+                <dt class="text-sm font-medium text-slate-600">Title</dt>
+                <dd class="[overflow-wrap:anywhere]">{{ task.title }}</dd>
+            </div>
+            <div class="space-y-1">
+                <dt class="text-sm font-medium text-slate-600">Status</dt>
+                <dd>{% include "tasks/task_status_badge.html" %}</dd>
+            </div>
+        </dl>
+        <div class="flex flex-wrap items-center gap-4">
+            <form method="post" action="{% url 'tasks:task_status' task.id %}">
+                {% csrf_token %}
+                <button type="submit" name="status" value="{% if task.status == 'Open' %}Done{% else %}Open{% endif %}" class="inline-flex min-h-11 items-center justify-center rounded-md bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800">{% if task.status == "Open" %}Complete Task{% else %}Reopen Task{% endif %}</button>
+            </form>
+            <a href="{% url 'tasks:task_rename' task.id %}" class="inline-flex min-h-11 items-center rounded-md font-medium text-blue-700 hover:text-blue-800 hover:underline">Rename Task</a>
+            <a href="{% url 'tasks:task_delete' task.id %}" class="inline-flex min-h-11 items-center rounded-md font-medium text-red-700 hover:text-red-800 hover:underline">Delete Task</a>
+        </div>
+    </section>
+{% endblock %}
