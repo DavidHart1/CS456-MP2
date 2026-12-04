@@ -123,6 +123,7 @@ The listed tasks supply implementation or verification evidence; STM-10 and STM-
 | REQ-025 | HARD-02: Salted password hashing | STM-03, STM-11 | `sign-in`, `demo-seed`, password hash acceptance checks |
 | REQ-026 | HARD-03: CSRF and safe GET behavior | STM-04, STM-08, STM-11 | `logout-ui`, `request-guards` |
 | REQ-027 | DEL-01: Submission package | STM-12 | `submission-package` |
+| REQ-028 | UX-01: Tailwind-default UX refresh (draft; pending team approval) | Not assigned; outside the approved 12-item baseline | Proposed evidence: focused template tests, existing functional/security regression suite, and recorded responsive, keyboard, contrast, and local CSS build checks. Schedule implementation only after approval. |
 
 ## Completion gate
 
