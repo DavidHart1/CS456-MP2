@@ -1,7 +1,7 @@
 from datetime import timedelta
 
-from django.contrib.auth import logout
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth import logout, get_user_model
+from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.views import LoginView
 from django.http import HttpRequest, HttpResponse, HttpResponseBadRequest
@@ -158,4 +158,28 @@ def task_delete(request, task_id):
         request,
         "tasks/task_confirm_delete.html",
         {"task": task}
+    )
+
+@login_required(login_url="/login/", redirect_field_name=None)
+@permission_required("tasks.view_account_directory", raise_exception=True)
+@require_safe
+def account_directory(request):
+    users = get_user_model().objects.order_by("username")
+    accounts = []
+
+    for user in users:
+        if user.groups.filter(name="Administrator").exists():
+            role = "Administrator"
+        else:
+            role = "Standard User"
+
+        accounts.append({
+            "username": user.username,
+            "role": role,
+        })
+
+    return render(
+        request,
+        "tasks/account_directory.html",
+        {"accounts": accounts}
     )
