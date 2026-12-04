@@ -1,6 +1,6 @@
 from django.core.exceptions import ImproperlyConfigured
 
-from .settings import SECRET_KEY
+from .settings import *
 
 if not SECRET_KEY:
     raise ImproperlyConfigured("Set a nonempty DJANGO_SECRET_KEY for the container.")

@@ -225,6 +225,9 @@ SQLite/database sessions, and Caddy at **https://localhost:8443**. Only Caddy
 publishes a host port, bound to IPv4 loopback; do not publish Django's port.
 No host Python installation or host database is required for container startup.
 The host virtual environment is only needed for native development above.
+The container profile inherits the application's base settings, including its
+installed apps, middleware, authentication, and session configuration, then
+overrides the container-specific database and HTTPS settings.
 
 First copy `.env.example` to `.env` and set your private secret key and initial
 demo password. **Single-quoted dotenv values** preserve literal `$`,
