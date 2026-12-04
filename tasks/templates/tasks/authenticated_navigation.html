@@ -1,5 +1,12 @@
 {% if request.user.is_authenticated %}
 <nav aria-label="Account">
+
+    {% if perms.tasks.view_account_directory %}
+        <a href="{% url 'account_directory' %}">
+            Account Directory
+        </a>
+    {% endif %}
+
     <form method="post" action="{% url 'logout' %}">
         {% csrf_token %}
         <button type="submit">Sign out</button>
