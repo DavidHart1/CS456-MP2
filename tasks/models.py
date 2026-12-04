@@ -31,3 +31,7 @@ class Task(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class DemoInitialization(models.Model):
+    key = models.CharField(max_length=32, primary_key=True)

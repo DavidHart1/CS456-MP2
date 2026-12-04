@@ -19,7 +19,7 @@ Design, develop, and test a secure task management web application implementing 
 
 This specification combines the restored committed behavior with the team's agreed epic. All 12 STM work items are in scope. Existing `FUNC`, `OPS`, `SEC`, and `HARD` IDs remain stable; the requirement index below adds `REQ` aliases for plan traceability.
 
-Public registration, password reset, task sharing, account administration, public deployment, and performing Part 2 activities remain out of scope. Preparation for Part 2, including a runnable application and documented test credentials, is in scope.
+Public registration, password reset, task sharing, account administration, public deployment, and performing Part 2 activities remain out of scope. Preparation for Part 2, including a runnable application and documented demo account/password-configuration instructions, is in scope.
 
 ### Proposed technology stack
 
@@ -44,7 +44,7 @@ Public registration, password reset, task sharing, account administration, publi
 
 - Tasks contain only an owner, title, and `Open`/`Done` status. No sharing or owner reassignment is introduced.
 - The account directory is read-only and displays usernames and roles only; administrators still cannot access other users' tasks.
-- Demo initialization includes a sample task for each standard user. Published demo credentials are for local coursework testing, not production use.
+- Demo initialization includes a sample task for each standard user. Demo accounts are for local coursework testing, not production use. Configure their initial password privately through `DJANGO_DEMO_PASSWORD`; do not publish its value.
 - HTTPS uses Caddy's local CA; reviewers trust its public certificate through the documented platform-specific steps. Application secrets and CA private keys are not published.
 
 ## User Scenarios & Testing
@@ -83,6 +83,7 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 
 | Route | Method | Access | Success behavior |
 | --- | --- | --- | --- |
+| `/` | GET / HEAD | Anyone | Return `302` to `/tasks/` for an authenticated session, otherwise `/login/`. Ignore `next`; do not create or renew an authenticated session or mutate application data. |
 | `/login/` | GET | Anyone | Show the sign-in form to anonymous visitors; redirect signed-in users to `/tasks/`. |
 | `/login/` | POST | Anyone | On valid sign-in, redirect to `/tasks/`. If already signed in, redirect there without changing the account or resetting session expiry. |
 | `/logout/` | POST | Signed-in user | Invalidate the current session and redirect to `/login/`. |
@@ -97,12 +98,13 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 - Use a dedicated Django permission for the account directory. Grant it to the app's administrator role without requiring Django staff or superuser privileges. It does not bypass task ownership.
 - Reject unsupported methods with `405` for authorized requests to a matched route, subject to CSRF checks where applicable. In particular, GET must not sign a user out, change task status, or confirm deletion.
 - If a session expires while a form is open, a submission that passes CSRF checks redirects to sign-in without changing task data. Signing in again opens the task list; the original submission is not replayed. A submission that fails CSRF checks instead returns `403`.
+- The root route is navigation only, not a sign-in or mutation endpoint. Unknown, expired, and invalidated sessions follow its anonymous redirect. Other methods return `405`, subject to applicable CSRF checks. See [ADR 0002](./docs/adr/0002-root-route-navigation.md).
 
 ### Functional requirements and acceptance checks
 
 | ID | Requirement | Acceptance check |
 | --- | --- | --- |
-| FUNC-01 | Successful sign-in from the sign-in page shall open the user's task list. Signing out from the app shall return the user to the sign-in page. | Sign in with `user1` and verify the task list opens. While still signed in, revisit sign-in and verify the redirect and unchanged session deadline. Sign out and verify the sign-in page opens. |
+| FUNC-01 | Opening `/` shall redirect anonymous visitors to sign-in and authenticated users to their task list. Successful sign-in from the sign-in page shall open the user's task list. Signing out from the app shall return the user to the sign-in page. | Check root GET/HEAD redirects for anonymous, authenticated, unknown, expired, and invalidated sessions. Verify supplied `next` values are ignored, authenticated root visits preserve identity and expiry, and unsupported methods cannot mutate data. Sign in with `user1` and verify the task list opens. While still signed in, revisit sign-in and verify the redirect and unchanged session deadline. Sign out and verify the sign-in page opens. |
 | FUNC-02 | The task list shall show the title and status of each task. If there are no tasks, it shall show an empty-state message. The create action shall be available in either case. | Open the list with one `Open` and one `Done` task and verify both titles and statuses. Repeat with no tasks and verify the empty message and create action. |
 | FUNC-03 | A user shall be able to open an individual task from the list and see its title and status. | Select a task and verify its detail page matches the selected task. |
 | FUNC-04 | Creating a task shall require only a title and shall set its initial status to `Open`. | Submit a valid title and verify exactly one new `Open` task appears in the list. |
@@ -119,7 +121,7 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 - Use Python 3.12 and the Debian-based `python:3.12-slim` image for the Django service, with HTML, CSS, and JavaScript for the frontend and Caddy as the HTTPS reverse proxy. Development hosts are Windows, macOS, and Linux; containers run Linux.
 - Use POST for sign-in submission, sign-out, and task mutations. GET requests do not perform those actions. Requests missing a valid CSRF token receive `403` where CSRF applies; authorization responses below assume applicable CSRF checks pass.
 - Start with `docker compose up --build` and open `https://localhost:8443`. Use multi-architecture images and publish only the HTTPS proxy on loopback; do not expose Django directly to the host. Document the one-time local CA trust step for Windows, macOS, and Linux.
-- Seed `user1` and `user2` as standard users and `admin` as an administrator. Give each standard user a sample task. List the exact demo credentials in the README. Keep application secrets and local CA private keys out of source control.
+- Seed `user1` and `user2` as standard users and `admin` as an administrator. Give each standard user a sample task. List the demo usernames and instructions for setting `DJANGO_DEMO_PASSWORD` in the README, not the configured password value. Require a nonempty password on first initialization with no hardcoded fallback. Keep passwords, application secrets, and local CA private keys out of source control.
 - Store SQLite in a persistent Compose volume. Seed sample tasks only on first initialization of the demo database. Normal startup must not restore a deleted sample task or overwrite a renamed or completed sample task.
 
 ### Operational requirements and acceptance checks
@@ -129,7 +131,7 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 | OPS-01 | `docker compose up --build` shall initialize the app from a clean setup without a separately installed database. After the documented local CA trust step, the app shall be reachable at `https://localhost:8443`. Only the HTTPS proxy shall publish a host port, bound to loopback. | Follow the README on a clean setup and verify the exact URL loads without bypassing a certificate warning. Inspect the running Compose port bindings to verify that only the proxy is published and Django has no host port. |
 | OPS-02 | The documented setup shall work on Windows, macOS (including Apple Silicon), and Linux without platform-specific changes to application files. | On each target platform, follow the same startup workflow and the applicable CA trust steps, then sign in and open a task. Record the actual result per platform. |
 | OPS-03 | A clean setup shall seed all three demo accounts and a sample task for each standard user. Normal startup against the same database shall not duplicate seeded records. | Sign in as all three documented accounts, verify the roles and sample tasks, and restart against the same database. Verify no seeded users or tasks are duplicated. |
-| OPS-04 | The README shall list prerequisites, the startup command, exact URL and port, CA trust steps, exact demo credentials, the test command, and how to reset demo data. | Have a teammate use only the README to start the app, sign in, and run the acceptance suite. On a disposable setup, follow the documented reset and verify it restores the initial demo state. The instructions must warn that resetting removes local app data. |
+| OPS-04 | The README shall list prerequisites, the startup command, exact URL and port, CA trust steps, demo usernames and private password-configuration instructions, the test command, and how to reset demo data. | Have a teammate use only the README to configure a private demo password, start the app, sign in, and run the acceptance suite. On a disposable setup, follow the documented reset and verify it restores the initial demo state. The instructions must warn that resetting removes local app data. |
 | OPS-05 | Task data shall survive a normal Compose restart or stop and start that retains the data volume. Startup shall not restore deleted sample tasks or undo changes to them. | Delete one sample task, rename and complete the other, and create a new task. Stop and start the app without removing volumes. Verify the deleted task stays deleted, the edited task keeps its title and status, and the new task still exists. |
 
 ## Quality Attribute Scenarios
@@ -205,7 +207,7 @@ These requirements are in addition to the eight QAS-derived requirements above. 
 
 | ID | Requirement | Acceptance check |
 | --- | --- | --- |
-| DEL-01 | The team shall submit a public GitHub repository containing runnable source, Dockerfile and Compose configuration, README setup instructions and pre-seeded test credentials, and functional and security tests; also provide the PDF specifications document and a Canvas discussion post linking the repository. | A teammate verifies repository visibility and contents, follows the README from a clean setup, checks that the PDF matches the final specification, and verifies the Canvas post contains the correct GitHub link. Confirm application secrets and CA private keys are excluded. |
+| DEL-01 | The team shall submit a public GitHub repository containing runnable source, Dockerfile and Compose configuration, README setup instructions with demo usernames and private password configuration, and functional and security tests; also provide the PDF specifications document and a Canvas discussion post linking the repository. | A teammate verifies repository visibility and contents, follows the README from a clean setup, checks that the PDF matches the final specification, and verifies the Canvas post contains the correct GitHub link. Confirm configured passwords, application secrets, and CA private keys are excluded. |
 
 ### Key entities
 
