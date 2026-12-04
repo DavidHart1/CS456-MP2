@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
@@ -103,7 +104,7 @@ class SessionTests(TestCase):
             f'<form method="post" action="{reverse("logout")}">'
             f'<input type="hidden" name="csrfmiddlewaretoken" value="{token}">'
             '<button type="submit">Sign out</button></form>',
-            response.content.decode(),
+            re.sub(r'\sclass="[^"]*"', "", response.content.decode()),
         )
         self.assertNotContains(response, f'href="{reverse("logout")}"')
         return {"csrfmiddlewaretoken": token}

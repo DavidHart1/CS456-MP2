@@ -123,7 +123,26 @@ The listed tasks supply implementation or verification evidence; STM-10 and STM-
 | REQ-025 | HARD-02: Salted password hashing | STM-03, STM-11 | `sign-in`, `demo-seed`, password hash acceptance checks |
 | REQ-026 | HARD-03: CSRF and safe GET behavior | STM-04, STM-08, STM-11 | `logout-ui`, `request-guards` |
 | REQ-027 | DEL-01: Submission package | STM-12 | `submission-package` |
-| REQ-028 | UX-01: Tailwind-default UX refresh (draft; pending team approval) | Not assigned; outside the approved 12-item baseline | Proposed evidence: focused template tests, existing functional/security regression suite, and recorded responsive, keyboard, contrast, and local CSS build checks. Schedule implementation only after approval. |
+| REQ-028 | UX-01: Tailwind-default UX refresh (approved addition) | UX follow-up to STM-05/STM-07; static delivery integration depends on STM-09 | Committed compiled CSS with optional pinned contributor tooling, shared layout, responsive screens, accessible forms, and focused checks in authentication, CRUD, validation, directory, and session tests. Browser evidence and container integration must be recorded before full acceptance. |
+
+## UX-01 implementation evidence
+
+UX-01 is an approved follow-up to the original 12-item baseline. Local
+implementation does not mark the original epic or the complete UX requirement
+done. Evidence recorded on 2026-12-04:
+
+| Check | Result |
+| --- | --- |
+| Existing behavior baseline | All 87 pre-change Django tests passed. |
+| Clean CSS build | `npm ci` and `npm run build:css` passed with pinned dependencies; npm reported no dependency vulnerabilities. Django's `findstatic tasks/app.css` located the generated asset. |
+| Committed CSS delivery | Compiled CSS is tracked with its source. Two consecutive minified builds produced identical hashes. Direct Django static discovery and all 93 tests passed without invoking Node; normal startup no longer runs a CSS build. Node/npm are optional style-contributor tools only. |
+| Automated regression | `python manage.py check` passed; `python manage.py test tasks -v 1` passed all 93 tests, including new shell, form-label/error, invalid-input-retention, empty-state, and deletion-copy checks. Existing permission, CSRF, ownership, expiry, logout, and escaping checks remain passing. |
+| Responsive rendering | Integrated Chromium 150 / Electron 43 on Windows: no horizontal page overflow at 320, 768, and 1,280 CSS pixels across populated list, both task statuses, create/rename, deletion confirmation, invalid creation and sign-in, directory, and empty list. Fixtures included a 1,024-character unbroken title, an invalid 1,025-character title, and a 150-character username. Inputs and buttons measured at least 44 CSS pixels high. |
+| Keyboard and markup | Verified logical create-form Tab order and visible focus; keyboard-activated create, rename, complete, reopen, cancel deletion, confirm deletion, and sign out succeeded. Checked single page headings, linked help/errors, retained invalid values, blank password redisplay, and no nested forms or duplicate IDs in sampled states. |
+| Rendered contrast | Sampled normal, hover, error, and badge states: minimum text contrast 6.42:1, input/button border contrast 4.76:1, and sampled focus contrast 6.83:1. These samples exceed the specified thresholds; they are not a claim of a full accessibility audit. |
+| Local assets without application scripts | A disposable loopback fixture applied a test-only CSP blocking external assets/connections and all page scripts. Verified external fetch and injected inline script were blocked, local CSS loaded, and sign-in, task CRUD/status/cancellation, sign-out, and directory access worked. This fixture policy is not a production middleware change. |
+| Actual 200% browser zoom | Not verified: the integrated browser did not apply browser zoom shortcuts. Viewport resizing is not counted as zoom evidence. |
+| Container build and live HTTPS | Not verified: Docker/Compose and HTTPS proxy infrastructure are absent in this worktree. Browser checks used HTTP localhost with unchanged secure-cookie settings and do not satisfy HTTPS or container acceptance. Coordinate integration with STM-09. |
 
 ## Completion gate
 

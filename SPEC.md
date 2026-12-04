@@ -116,7 +116,7 @@ A task has an ID, an owner, a title, and a status (`Open` or `Done`). The server
 | FUNC-09 | Saved task changes shall persist when a user reloads the page or signs out and signs back in. | Create, rename, and complete a task, and delete a separate task. Reload, then sign out and back in. Verify the saved title and status remain and the deleted task does not reappear. |
 | FUNC-10 | Administrators shall be able to open the account directory from the signed-in UI. The directory shall show each account's username and role. | Sign in as `admin`, follow the directory link, and verify that `user1` and `user2` are shown as standard users and `admin` is shown as an administrator. |
 
-### Proposed UX requirement (draft; pending team approval)
+### UX requirement (approved for implementation)
 
 **UX-01 / REQ-028: Consistent, usable interface with Tailwind CSS defaults**
 
@@ -130,9 +130,9 @@ The application shall present its existing workflows through a consistent, respo
 - **Hierarchy:** Use one visually dominant primary action per screen: Sign in, Create New Task, Create Task, Save Changes, Complete Task/Reopen Task, or Confirm Delete, as applicable. Navigation and secondary actions use less prominent text or outlined styles. On task details, Delete Task is a secondary destructive link; the filled destructive button appears only on confirmation. The read-only directory does not need a primary action.
 - **Status:** Render `Open` and `Done` as text badges using `rounded-full px-2 py-1 text-sm font-medium`; use `slate-100`/`slate-700` for Open and `green-100`/`green-800` for Done. Keep the text labels visible so color is supplementary.
 
-This proposal covers sign-in, the task list (including its empty state), task details, task creation and rename (including validation errors), deletion confirmation, the administrator account directory, and shared authenticated navigation. It is not part of the approved scope baseline until accepted by the team.
+This requirement covers sign-in, the task list (including its empty state), task details, task creation and rename (including validation errors), deletion confirmation, the administrator account directory, and shared authenticated navigation. Approved for implementation as a UX addition to the original 12-item baseline; approval does not claim implementation or acceptance completion.
 
-See [ADR 0004](./docs/adr/0004-tailwind-css-presentation.md) for the proposed frontend and asset-delivery decision.
+See [ADR 0004](./docs/adr/0004-tailwind-css-presentation.md) for the frontend and asset-delivery decision.
 
 | Area | Requirement and acceptance check |
 | --- | --- |
@@ -142,7 +142,7 @@ See [ADR 0004](./docs/adr/0004-tailwind-css-presentation.md) for the proposed fr
 | Forms and errors | Give each input a visible, programmatically associated label. Display title length guidance and associate validation errors with the affected input; retain the submitted title after invalid creation or rename. Keep authentication errors generic and visible, and never redisplay a submitted password. Verify invalid sign-in, blank and oversized titles, and correction followed by successful submission. |
 | Responsive layout | Include viewport metadata and keep content and controls usable at viewport widths of 320, 768, and 1,280 CSS pixels, plus desktop browser zoom at 200%. Navigation and action groups shall wrap or stack; text and controls shall not overlap, clip, or require horizontal page scrolling. Check all in-scope screens, including long titles and usernames, errors, empty lists, and the directory. |
 | Accessibility | Use semantic navigation, a main landmark, and one descriptive page-level heading. All actions shall work by keyboard with logical focus order and visible focus indicators. Do not convey status, errors, or destructive meaning by color alone. Meet WCAG 2.2 AA contrast thresholds: at least 4.5:1 for normal text, 3:1 for large text, and 3:1 for required control boundaries and focus indicators against adjacent colors. Check keyboard operation, labels/error associations, and actual rendered contrast; Tailwind defaults alone do not establish compliance. |
-| Asset delivery and documentation | Compile Tailwind into locally served static CSS; do not rely on a browser/CDN runtime, external fonts, or third-party asset requests. Document the required build prerequisites and commands in the README and include CSS generation in the normal application/container build so a clean documented startup produces styled pages. Verify styling with external network requests blocked after startup. |
+| Asset delivery and documentation | Compile Tailwind into locally served static CSS and commit the stylesheet with its source. Normal Django startup and container builds shall use the committed CSS without requiring Node.js or npm. Contributors changing styles shall regenerate and commit the CSS using the documented pinned tooling. Do not rely on a browser/CDN runtime, external fonts, or third-party asset requests. Verify a clean checkout discovers the committed asset and styling works with external network requests blocked after startup. |
 | Behavior preservation and evidence | Retain server-rendered Django forms, template escaping, existing routes and redirects, permission checks, ownership rules, and CSRF-protected POST mutations. Keep Sign out separate from task forms and preserve deletion confirmation. No new JavaScript shall be required for existing workflows. Run the existing functional and security tests, add focused tests for new template behavior, and record browser, viewport, keyboard, and contrast results for the checks above. Unperformed checks remain verification gaps. |
 
 **Out of scope:** New task features, search/filtering/sorting, changes to authentication or session policy, account administration, a frontend framework migration, dark mode, custom branding, and redesigning Django-generated error pages.
@@ -280,7 +280,7 @@ These requirements are in addition to the eight QAS-derived requirements above. 
 | REQ-025 | HARD-02 |
 | REQ-026 | HARD-03 |
 | REQ-027 | DEL-01 |
-| REQ-028 | UX-01 (draft; pending team approval) |
+| REQ-028 | UX-01 |
 
 ## Success Criteria
 

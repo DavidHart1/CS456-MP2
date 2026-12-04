@@ -84,6 +84,25 @@ class TaskValidationTests(TestCase):
                     )
                     self.assertEqual(self.snapshot(), before)
 
+    def test_invalid_task_forms_retain_title_and_associate_errors(self):
+        title = "A" * 1025
+        urls = [
+            reverse("tasks:task_create"),
+            reverse("tasks:task_rename", args=[self.task.id]),
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                response = self.client.post(url, {"title": title})
+                self.assertContains(response, f'value="{title}"')
+                self.assertContains(response, 'aria-invalid="true"')
+                self.assertContains(
+                    response,
+                    'aria-describedby="id_title_helptext id_title_error"',
+                )
+                self.assertContains(response, 'id="id_title_error"', count=1)
+                self.assertContains(response, 'id="id_title_helptext"', count=1)
+                self.assertContains(response, '<label for="id_title"', count=1)
+
     def test_malformed_task_ids(self):
         for task_id in ["abc", "-1", "1.5", "invalid"]:
             routes = [

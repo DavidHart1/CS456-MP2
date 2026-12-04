@@ -1,0 +1,19 @@
+{
+  "name": "secure-task-manager",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i tasks/static_src/app.css -o tasks/static/tasks/app.css --minify",
+    "watch:css": "tailwindcss -i tasks/static_src/app.css -o tasks/static/tasks/app.css --watch=always",
+    "dev": "python manage.py runserver"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5"
+  },
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true
+  }
+}
