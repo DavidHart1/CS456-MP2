@@ -165,10 +165,8 @@ in [SPEC.md](./SPEC.md), with the build decision in
 
 The development server uses HTTP;
 reliable browser sign-in with the configured secure session cookies requires HTTPS.
-Docker/Compose and HTTPS proxy setup remain STM-09 work. When those builds are
-added, they must include the committed CSS in static-asset collection/delivery;
-they do not need Node or CSS compilation for normal startup. Their
-absence is not evidence that the container acceptance checks pass.
+The Docker/Compose and HTTPS proxy setup is documented below. The container
+image includes the committed CSS without requiring Node or CSS compilation.
 
 For a Python-only backend test run, CSS compilation is not required. These tests
 verify template markup and application behavior, not browser styling.
@@ -197,7 +195,7 @@ stale forms, POST-only logout, CSRF, and old-session replay. They exercise
 production login/logout and task routes as well as isolated test-only session
 write probes. The rendered Sign out form is checked on task pages, including
 empty lists and validation errors, then submitted through CSRF enforcement.
-Account-directory integration and live HTTPS/browser verification remain separate.
+Account-directory tests are included in the full suite. Live HTTPS/browser verification remains separate.
 
 ## Local Demo Accounts and Sign-in
 
@@ -253,7 +251,7 @@ Every authenticated task page has a Sign out button in a separate
 CSRF-protected POST form, including the empty list, create/rename forms,
 validation errors, task details, and delete confirmation. Signing out discards
 unsaved form edits without applying them. The shared
-`tasks/authenticated_navigation.html` include can also serve the future account
+`tasks/authenticated_navigation.html` include also serves the account
 directory; never replace the form with a GET logout link.
 
 Existing sessions created before STM-04 should be signed out and signed in again
@@ -511,8 +509,8 @@ the official Compose CLI; that is not Docker-daemon startup evidence.
 The session suite verifies expiry with test-only session-write probes and actual
 task forms. Rendered-form submission checks CSRF failures, logout invalidation,
 replayed-cookie denial on task reads/writes, and unchanged task data after
-signing in again. Account-directory integration and real HTTPS cookie inspection
-remain outstanding.
+signing in again. Account-directory tests are now included in the full suite;
+final live HTTPS cookie inspection remains separate.
 
 ## Verification Results
 
@@ -524,7 +522,10 @@ remain outstanding.
 - Live HTTP test with an isolated database: login, rendered logout form,
   method/CSRF guards, server-side invalidation, real-task old-key replay, and
   re-login passed; explicit cookie transport, not HTTPS/browser evidence
-- Linux foundation: Previously verified; STM-03 verification pending
+- Linux (campus machine, Python 3.13.5): All 99 automated tests passed in
+  12.085 seconds using `python manage.py test tasks -v 2`. The system check
+  reported no issues and `makemigrations --check --dry-run` found no changes.
+  This was a native Python run, not a Docker or live HTTPS test.
 - Apple Silicon macOS: Pending verification
 - Complete browser/HTTPS platform workflow: Pending browser/platform verification
 - STM-09: native WSLc application build/startup, trusted-CA HTTPS login for all
@@ -538,7 +539,12 @@ remain outstanding.
 
 ## Project Status
 
-STM-02 foundation, STM-03 sign-in/demo initialization and root navigation,
-STM-04 session expiry and logout, and STM-05 task CRUD are integrated.
-STM-09 adds Compose/Caddy and native WSLc infrastructure; verification limits
-are listed above. The account directory remains separate work.
+The application includes sign-in, demo accounts, server-side sessions, owner-scoped
+task CRUD, the read-only administrator directory, input validation and CSRF
+protection. Docker Compose/Caddy and native WSLc setup are included, along
+with functional and security tests. Verification results and remaining live
+platform checks are listed above.
+
+## Specifications
+
+[Final specifications PDF](./SPECIFICATIONS.pdf)
